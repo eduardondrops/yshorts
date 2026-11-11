@@ -8,7 +8,10 @@ export async function resolvePublicRoute(hostname,pathname,{db}={}){
  const match=path.match(/^\/f\/([a-z0-9][a-z0-9-]{0,179})(?:\/(privacidade|termos|reembolso))?$/);
  if(match&&platform(host)){basePath='/f/'+match[1];document=kinds[match[2]]||null;publication=await db.prepare('SELECT * FROM publications WHERE slug=? AND enabled=1').bind(match[1]).first();}
  else if(!platform(host)){
-  // Até a migration de public_routes, domínios são vínculos administrativos do workspace main.
+  // Rotas explícitas prevalecem; vínculos antigos de main continuam compatíveis.
+  const mapped=await db.prepare('SELECT * FROM public_routes WHERE hostname=?').bind(host).all();
+  const matches=(mapped?.results||[]).filter(r=>path===r.base_path||kinds[r.base_path==='/'?path.slice(1):path.startsWith(r.base_path+'/')?path.slice(r.base_path.length+1):'']);
+  if(matches.length){if(matches.length!==1||!matches[0].enabled)return null;const r=matches[0];const pub=await db.prepare('SELECT * FROM publications WHERE funnel_id=? AND workspace_id=? AND enabled=1').bind(r.publication_id,r.workspace_id).first();if(!pub||pub.enabled===0)return null;const suffix=r.base_path==='/'?path.slice(1):path.slice(r.base_path.length+1);return {type:path===r.base_path?'funnel':'document',hostname:host,basePath:r.base_path,document:kinds[suffix]||null,publication:pub,workspaceId:r.workspace_id,snapshot:JSON.parse(pub.snapshot)};}
   const row=await db.prepare("SELECT data FROM workspace WHERE id=?").bind('main').first();
   const domains=row?JSON.parse(row.data).domains||[]:[];
   const candidates=[];

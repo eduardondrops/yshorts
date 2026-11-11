@@ -12,5 +12,5 @@ export function legalTemplates(inputs){
 export async function digest(value){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(value)))),n=>n.toString(16).padStart(2,'0')).join('');}
 export async function generateLegalDocuments(inputs){const documents=legalTemplates(inputs),profileHash=await digest(inputs.advertiserProfile),contentHash=await digest({inputs,documents});return {templateVersion:TEMPLATE_VERSION,profileHash,contentHash,documentHash:contentHash,...documents};}
 export function publicationDocumentSet(documents,{workspaceId,funnelId,version,publishedAt=new Date().toISOString()}){return {...structuredClone(documents),documentSetId:crypto.randomUUID(),workspaceId,funnelId,publicationVersion:version,publishedAt};}
-// Contrato para inclusão no mesmo DB.batch da publicação após a migration da fase 4.
+// Inserção imutável no mesmo DB.batch da publicação (migration 0001).
 export function documentSetStatement(db,set){return db.prepare('INSERT INTO publication_document_sets(id,workspace_id,funnel_id,publication_version,template_version,profile_hash,content_hash,documents_json) VALUES(?,?,?,?,?,?,?,?)').bind(set.documentSetId,set.workspaceId,set.funnelId,set.publicationVersion,set.templateVersion,set.profileHash,set.contentHash,JSON.stringify(set));}
