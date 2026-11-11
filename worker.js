@@ -1,0 +1,169 @@
+import STAGE_VIDEO_SOURCE from 'stage-video-source.txt';
+import PREVIEW_CONTROLS_SOURCE from 'preview-controls-source.txt';
+import PRODUCT_ACTIONS_SOURCE from 'product-actions-source.txt';
+import CHECKOUT_SOURCE from 'checkout-source.txt';
+import {deleteProduct,restoreProduct,listDeletedProducts} from './product-lifecycle.js';
+import HTML from 'index.html';
+import APP from 'app-source.txt';
+import QUIZ_PLAYBACK_SOURCE from 'quiz-playback-source.txt';
+import VIDEO_COVERS_SOURCE from 'video-covers-source.txt';
+import MODEL_SOURCE from 'model-source.txt';
+import MEDIA_DRAFTS_SOURCE from 'media-drafts-source.txt';
+import VIDEO_BATCH_SOURCE from 'video-batch-source.txt';
+import FUNNEL_ACTIONS_SOURCE from 'funnel-actions-source.txt';
+import FUNNEL_RESULTS_SOURCE from 'funnel-results-source.txt';
+import {deleteFunnel,restoreFunnel,listDeletedFunnels} from './funnel-lifecycle.js';
+import IMPORT_SOURCE from 'funnel-import-source.txt';
+import IMPORT_UI_SOURCE from 'import-ui-source.txt';
+import IMPORT_SCHEMA from 'funnel-schema.json';
+import {exampleFunnelManifest} from './funnel-import.js';
+import {previewFunnelImport,commitFunnelImport} from './importer.js';
+import CSS from 'style.css';
+import ICON from 'favicon.svg';
+import ACCOUNT_ACCESS_SOURCE from 'account-access-source.txt';
+import LOGIN_DEMO_PHOTO from 'login-demo-photo.txt';
+import {sessionAccount,passwordLogin,registerAccount,resendRegistration,verifyRegistration,emptyAccountWorkspace} from './accounts.js';
+import VISUAL_SOURCE from 'visuals-source.txt';
+import VISUAL_EDITOR_SOURCE from 'visual-editor-source.txt';
+import VISUAL_CSS from 'visual-engine.css';
+import {validateVisualNode,visualAssetSources} from './visuals.js';
+import {storeMedia,storageStatus} from './storage.js';
+import {initialState,validateGraph,validateStageTiming,validateAnswerMemory,normalizeDomain,normalizePath} from './model.js';
+import {requestEmailLogin,verifyEmailLogin} from './email-auth.js';
+
+const enc=new TextEncoder();
+const now=()=>Math.floor(Date.now()/1000);
+const uuid=()=>crypto.randomUUID();
+const fail=(status,code,message)=>{throw Object.assign(new Error(message),{status,code});};
+const json=(data,status=200,headers={})=>Response.json(data,{status,headers:{'Cache-Control':'no-store',...headers}});
+const hash=async s=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(s)))).map(x=>x.toString(16).padStart(2,'0')).join('');
+const random=()=>Array.from(crypto.getRandomValues(new Uint8Array(32))).map(x=>x.toString(16).padStart(2,'0')).join('');
+export async function passwordHash(password,salt){const key=await crypto.subtle.importKey('raw',enc.encode(password),'PBKDF2',false,['deriveBits']);const bits=await crypto.subtle.deriveBits({name:'PBKDF2',salt:enc.encode(salt),iterations:100000,hash:'SHA-256'},key,256);return Array.from(new Uint8Array(bits)).map(x=>x.toString(16).padStart(2,'0')).join('');}
+async function equal(a,b){const key=await crypto.subtle.importKey('raw',enc.encode('yshorts-constant-time-comparison'),{name:'HMAC',hash:'SHA-256'},false,['sign','verify']);const signature=await crypto.subtle.sign('HMAC',key,enc.encode(a));return crypto.subtle.verify('HMAC',key,signature,enc.encode(b));}
+async function bodyJSON(req,max=786432){if(!req.headers.get('Content-Type')?.includes('application/json'))fail(415,'JSON_REQUIRED','Envie JSON.');const reader=req.body?.getReader();if(!reader)fail(400,'INVALID_JSON','Corpo ausente.');const chunks=[];let size=0;while(true){const part=await reader.read();if(part.done)break;size+=part.value.byteLength;if(size>max){await reader.cancel();fail(413,'PAYLOAD_LIMIT','Conteúdo grande demais.');}chunks.push(part.value);}const bytes=new Uint8Array(size);let offset=0;for(const c of chunks){bytes.set(c,offset);offset+=c.byteLength;}try{return JSON.parse(new TextDecoder().decode(bytes));}catch{fail(400,'INVALID_JSON','JSON inválido.');}}
+function originGuard(req){const origin=req.headers.get('Origin');if(origin!==new URL(req.url).origin)fail(403,'ORIGIN','Origem da requisição não permitida.');}
+function cookie(req){return req.headers.get('Cookie')?.match(/(?:^|;\s*)ys_session=([a-f0-9]{64})(?:;|$)/)?.[1];}
+async function isAdmin(req,env){return !!await sessionAccount(req,env);}
+async function admin(req,env){const account=await sessionAccount(req,env);if(!account)fail(401,'LOGIN_REQUIRED','Entre para acessar o painel.');return account;}
+const workspaceId=env=>env.workspaceId||'main';
+const workspaceTable=env=>workspaceId(env)==='main'?'workspace':'account_workspaces';
+const publicationId=(env,id)=>workspaceId(env)==='main'?id:workspaceId(env)+':'+id;
+async function workspace(env){const table=workspaceTable(env),id=workspaceId(env);const row=await env.DB.prepare('SELECT data,revision FROM '+table+' WHERE id=?').bind(id).first();if(!row){const data=id==='main'?initialState():emptyAccountWorkspace();data.domains=[];data.events=[];await env.DB.prepare('INSERT OR IGNORE INTO '+table+'(id,revision,data) VALUES(?,1,?)').bind(id,JSON.stringify(data)).run();return workspace(env);}return {state:JSON.parse(row.data),revision:row.revision};}
+export function cleanUTM(value){const result={};for(const key of ['utm_source','utm_medium','utm_campaign','utm_content','utm_term'])if(typeof value?.[key]==='string')result[key]=value[key].slice(0,150);return result;}
+export function validateConfig(state){
+ if(!state||state.schemaVersion!==1||!Array.isArray(state.funnels)||!Array.isArray(state.products)||!Array.isArray(state.domains))fail(422,'INVALID_WORKSPACE','Estrutura do projeto inválida.');
+ if(state.funnels.length>100||state.products.length>100||state.domains.length>100)fail(422,'LIMIT','Limite de 100 itens atingido.');
+ if(state.hiddenDemoIds!==undefined&&(!Array.isArray(state.hiddenDemoIds)||state.hiddenDemoIds.length>4||state.hiddenDemoIds.some(id=>!initialState().media.some(m=>m.id===id))))fail(422,'DEMO_PREFERENCES','Preferência de exemplos inválida.');
+ if(state.hiddenMediaIds!==undefined&&(!Array.isArray(state.hiddenMediaIds)||state.hiddenMediaIds.length>2000||state.hiddenMediaIds.some(id=>typeof id!=='string'||!/^[a-zA-Z0-9_-]{1,100}$/.test(id))))fail(422,'MEDIA_PREFERENCES','Preferência da biblioteca inválida.');
+ if(state.pendingMedia!==undefined&&(!Array.isArray(state.pendingMedia)||state.pendingMedia.length>2000||state.pendingMedia.some(m=>!m||typeof m.id!=='string'||!/^[a-zA-Z0-9_-]{1,100}$/.test(m.id)||!['video','image'].includes(m.kind)||m.pending!==true||typeof m.name!=='string'||m.name.length>180||m.src!=='/media/'+m.id)))fail(422,'PENDING_MEDIA','Lista de mídias pendentes inválida.');
+ const ids=new Set();for(const f of state.funnels){if(typeof f.id!=='string'||!/^[a-zA-Z0-9_-]{1,100}$/.test(f.id)||ids.has(f.id))fail(422,'FUNNEL_ID','Identificador de funil repetido.');ids.add(f.id);if(!f.name?.trim()||f.name.length>160)fail(422,'FUNNEL_NAME','Informe o nome do funil.');if(f.slug&&!/^[a-z0-9][a-z0-9-]{0,79}$/.test(f.slug))fail(422,'SLUG','Use apenas letras minúsculas, números e hífens no endereço.');if(f.pixelId&&!/^\d{5,25}$/.test(f.pixelId))fail(422,'PIXEL_ID','Use somente o identificador numérico do Pixel da Meta.');for(const v of Object.values(f.theme||{}))if(!/^#[a-f0-9]{6}$/i.test(v))fail(422,'COLOR','Use uma cor hexadecimal válida.');if(!f.graph||f.graph.nodes.length>100)fail(422,'GRAPH_LIMIT','Use até 100 etapas.');for(const n of f.graph.nodes){if(!Number.isFinite(n.x)||!Number.isFinite(n.y))fail(422,'POSITION','Posição de etapa inválida.');n.utm=cleanUTM(n.utm);if(!validateStageTiming(n.timing))fail(422,'STAGE_TIMING','Informe tempos de 0 a 120 segundos para esta etapa.');if(Array.isArray(n.choices)&&n.choices.some(c=>!c||!validateAnswerMemory(c)))fail(422,'ANSWER_MEMORY','Revise os valores e variáveis das respostas.');const visualIssues=validateVisualNode(n);if(visualIssues.length)fail(422,'VISUAL_CONFIG',visualIssues[0].message);}}
+ const routes=new Set();for(const d of state.domains){d.hostname=normalizeDomain(d.hostname);d.path=normalizePath(d.path);if(['/admin','/login','/cadastro'].includes(d.path)||d.path.startsWith('/admin/')||d.path.startsWith('/media/'))fail(422,'RESERVED_PATH','Caminho reservado.');const key=d.hostname+d.path;if(routes.has(key))fail(422,'DOMAIN_ROUTE','Domínio e caminho já estão vinculados.');routes.add(key);if(!ids.has(d.funnelId))fail(422,'DOMAIN_FUNNEL','O funil do domínio não existe.');}
+}
+async function mediaList(env){
+ const [r,l]=await Promise.all([env.DB.prepare("SELECT * FROM media WHERE status='ready' AND workspace_id=? AND object_key NOT LIKE 'builtin/%' ORDER BY created_at DESC").bind(workspaceId(env)).all(),env.DB.prepare('SELECT * FROM linked_media WHERE workspace_id=? ORDER BY created_at DESC').bind(workspaceId(env)).all()]);
+ return [...r.results.map(m=>({id:m.id,name:m.name,kind:m.kind,src:'/media/'+m.id,poster:m.kind==='image'?'/media/'+m.id:null,duration:m.duration||0,demo:false,cloud:true,sizeBytes:m.size_bytes,mimeType:m.mime_type})),...l.results.map(m=>({id:m.id,name:m.name,kind:m.kind,src:m.src,poster:m.poster,duration:m.duration,start:m.video_start,end:m.video_end,external:true,cloud:false,demo:false}))];
+}
+async function mediaLibrary(env,state){const s=state||(await workspace(env)).state;return [...initialState().media.filter(m=>!(s.hiddenDemoIds||[]).includes(m.id)),...(await mediaList(env)).filter(m=>!(s.hiddenMediaIds||[]).includes(m.id))];}
+async function saveWorkspace(req,env){const input=await bodyJSON(req);validateConfig(input.state);if(workspaceId(env)!=='main'&&input.state.domains.length)fail(403,'DOMAIN_APPROVAL','Domínios próprios precisam ser configurados pelo administrador da plataforma.');const row=await workspace(env);if(row.revision!==input.revision)fail(409,'REVISION_CONFLICT','Outra aba alterou o projeto. Recarregue antes de salvar.');input.state.events=[];input.state.media=(input.state.media||[]).filter(m=>m.demo||m.cloud||m.external);for(const f of input.state.funnels){const old=row.state.funnels.find(x=>x.id===f.id);f.published=old?.published||null;}
+ const result=await env.DB.prepare('UPDATE '+workspaceTable(env)+' SET data=?,revision=revision+1,updated_at=unixepoch() WHERE id=? AND revision=?').bind(JSON.stringify(input.state),workspaceId(env),input.revision).run();if(result.meta.changes!==1)fail(409,'REVISION_CONFLICT','O projeto foi alterado em outra aba.');return json({revision:input.revision+1});}
+async function publish(req,env){const {funnelId,revision}=await bodyJSON(req,4096);const row=await workspace(env);if(row.revision!==revision)fail(409,'REVISION_CONFLICT','Salve as alterações antes de publicar.');const f=row.state.funnels.find(x=>x.id===funnelId);if(!f)fail(404,'NOT_FOUND','Funil não encontrado.');const allMedia=(await mediaLibrary(env,row.state)).map(m=>({...m,poster:row.state.media?.find(old=>old.id===m.id)?.poster||m.poster}));const issues=validateGraph(f.graph,allMedia);if(issues.length)return json({error:{code:'INVALID_GRAPH',message:'Revise as etapas antes de publicar.',issues}},422);
+ const pubId=publicationId(env,f.id),slug=(env.account?.publicPrefix||'')+(f.slug||f.id);const existing=await env.DB.prepare('SELECT version FROM publications WHERE funnel_id=? AND workspace_id=?').bind(pubId,workspaceId(env)).first();const version=(existing?.version||0)+1;const product=row.state.products.find(p=>p.id===f.productId);const used=new Set(f.graph.nodes.map(n=>n.mediaId));const media=allMedia.filter(m=>used.has(m.id));const snapshot={id:f.id,name:f.name,slug,theme:f.theme||{},pixelId:f.pixelId||'',pixelEnabled:!!f.pixelEnabled,defaultUTM:cleanUTM(f.defaultUTM),product:product?{name:product.name,image:product.image||''}:null,graph:structuredClone(f.graph),media,version};
+ const visualIds=new Set();for(const n of f.graph.nodes)for(const src of visualAssetSources(n))if(src.startsWith('/media/')){const id=src.slice(7),asset=allMedia.find(m=>m.id===id&&m.kind==='image');if(!asset)fail(422,'VISUAL_ASSET_MISSING','Uma imagem ou GIF da etapa não está mais disponível. Escolha o arquivo novamente.');visualIds.add(id);}
+ f.published={version,graph:structuredClone(f.graph),at:new Date().toISOString(),slug};
+ const statements=[env.DB.prepare('UPDATE '+workspaceTable(env)+' SET revision=CASE WHEN revision=? THEN revision+1 ELSE 0 END,data=?,updated_at=unixepoch() WHERE id=?').bind(revision,JSON.stringify(row.state),workspaceId(env)),env.DB.prepare('INSERT INTO publications(funnel_id,slug,version,snapshot,workspace_id) VALUES(?,?,?,?,?) ON CONFLICT(funnel_id) DO UPDATE SET slug=excluded.slug,version=excluded.version,snapshot=excluded.snapshot,enabled=1,published_at=unixepoch()').bind(pubId,slug,version,JSON.stringify(snapshot),workspaceId(env))];
+ for(const m of media){if(m.cloud)statements.push(env.DB.prepare('UPDATE media SET is_public=1 WHERE id=? AND workspace_id=?').bind(m.id,workspaceId(env)));if(m.poster?.startsWith('/media/'))statements.push(env.DB.prepare('UPDATE media SET is_public=1 WHERE id=? AND workspace_id=?').bind(m.poster.split('/').pop(),workspaceId(env)));}
+ for(const id of visualIds)statements.push(env.DB.prepare('UPDATE media SET is_public=1 WHERE id=? AND workspace_id=?').bind(id,workspaceId(env)));
+ if(product?.image?.startsWith('/media/')&&!allMedia.some(m=>m.id===product.image.slice(7)&&m.kind==='image'))fail(422,'PRODUCT_IMAGE','Escolha uma imagem do seu espaço.');
+ if(product?.image?.startsWith('/media/'))statements.push(env.DB.prepare('UPDATE media SET is_public=1 WHERE id=? AND workspace_id=?').bind(product.image.split('/').pop(),workspaceId(env)));
+ try{await env.DB.batch(statements);}catch(e){if(String(e).includes('UNIQUE'))fail(409,'SLUG_EXISTS','Este endereço já está em uso por outro funil.');throw e;}return json({revision:revision+1,published:f.published,url:'/f/'+slug});}
+async function upload(req,env){
+ if(!env.MEDIA)fail(503,'R2_NOT_READY','Ative o R2 para enviar arquivos.');
+ const url=new URL(req.url),kind=url.searchParams.get('kind')||'video',name=(url.searchParams.get('name')||'Arquivo').slice(0,180),duration=Number(url.searchParams.get('duration')||0),mime=(req.headers.get('Content-Type')||'').split(';')[0];
+ if(!['video','image'].includes(kind))fail(422,'MEDIA_KIND','Tipo de arquivo inválido.');
+ if(kind==='video'&&(mime!=='video/mp4'||!Number.isFinite(duration)||duration<=0||duration>120))fail(422,'VIDEO_FORMAT','Use MP4 de até 2 minutos.');
+ if(kind==='image'&&!['image/jpeg','image/png','image/webp','image/gif'].includes(mime))fail(422,'IMAGE_FORMAT','Use imagem JPG, PNG, WebP ou GIF.');
+ const limit=kind==='video'?50*1024*1024:5*1024*1024,size=Number(req.headers.get('Content-Length'));
+ if(!Number.isSafeInteger(size)||size<=0||size>limit)fail(413,'FILE_SIZE',kind==='video'?'Use um vídeo de até 50 MB.':'Use uma imagem ou GIF de até 5 MB.');
+ const id=uuid(),asset=await storeMedia(env,{id,key:'uploads/'+id,kind,name,mime,size,duration},req.body);return json(asset,201);
+}
+async function installDemo(env){
+ if(!env.MEDIA)fail(503,'R2_NOT_READY','Ative o R2 para importar os exemplos.');
+ for(const [name,source,mime,duration] of [['presenter.mp4','https://assets.mixkit.co/videos/42323/42323-360.mp4','video/mp4',16],['presenter.jpg','https://assets.mixkit.co/videos/42323/42323-thumb-360-0.jpg','image/jpeg',0]]){
+  const key='builtin/'+name;if(await env.MEDIA.head(key))continue;
+  const response=await fetch(source),size=Number(response.headers.get('Content-Length'));if(!response.ok||!Number.isSafeInteger(size)||size<=0||size>50*1024*1024)fail(503,'DEMO_IMPORT','Não foi possível importar o vídeo demonstrativo.');
+  await storeMedia(env,{id:'builtin-'+name.replace('.','-'),key,kind:duration?'video':'image',name,mime,size,duration,isPublic:true},response.body);
+ }return json({ok:true,storage:await storageStatus(env)});
+}
+async function serveMedia(req,env,id){if(!env.MEDIA)fail(503,'R2_NOT_READY','Armazenamento indisponível.');const m=await env.DB.prepare("SELECT * FROM media WHERE id=? AND status='ready'").bind(id).first();if(!m)fail(404,'NOT_FOUND','Mídia não encontrada.');if(!m.is_public){const account=await sessionAccount(req,env);if(!account||account.workspaceId!==m.workspace_id)fail(404,'NOT_FOUND','Mídia não encontrada.');}const obj=await env.MEDIA.get(m.object_key,req.headers.has('Range')?{range:req.headers}:undefined);if(!obj)fail(404,'NOT_FOUND','Arquivo não encontrado.');const headers=new Headers({'Content-Type':m.mime_type,'X-Content-Type-Options':'nosniff','Accept-Ranges':'bytes','ETag':obj.httpEtag,'Cache-Control':m.is_public?'public,max-age=86400,immutable':'private,no-store'});let status=200;if(req.headers.has('Range')&&obj.range){const {offset,length}=obj.range;headers.set('Content-Range',`bytes ${offset}-${offset+length-1}/${obj.size}`);headers.set('Content-Length',String(length));status=206;}else headers.set('Content-Length',String(obj.size));return new Response(req.method==='HEAD'?null:obj.body,{status,headers});}
+async function publication(req,env,{metadataOnly=false}={}){const url=new URL(req.url);let path=url.searchParams.get('path')||'/';const columns=metadataOnly?'funnel_id':'*';let pub;
+ if(path.startsWith('/f/')){pub=await env.DB.prepare('SELECT '+columns+' FROM publications WHERE slug=? AND enabled=1').bind(path.slice(3).replace(/\/$/,'' )).first();}
+ else{const row=await workspace(env);const route=row.state.domains.find(d=>d.hostname===url.hostname&&d.path===path&&d.enabled!==false);if(route){pub=await env.DB.prepare('SELECT '+columns+' FROM publications WHERE funnel_id=? AND enabled=1').bind(route.funnelId).first();if(pub&&!metadataOnly)await env.DB.prepare('INSERT INTO domain_visits(hostname,last_seen) VALUES(?,unixepoch()) ON CONFLICT(hostname) DO UPDATE SET last_seen=unixepoch()').bind(url.hostname).run();}}
+ if(!pub)fail(404,'NOT_PUBLISHED','Nenhum funil publicado neste endereço.');return pub;}
+async function visitor(req,env){const token=req.headers.get('Authorization')?.match(/^Bearer ([a-f0-9]{64})$/)?.[1];if(!token)fail(401,'SESSION_REQUIRED','Sessão inválida.');const s=await env.DB.prepare('SELECT * FROM visitor_sessions WHERE token_hash=? AND expires_at>?').bind(await hash(token),now()).first();if(!s)fail(410,'SESSION_EXPIRED','Reinicie a conversa.');return s;}
+const htmlHeaders={'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Frame-Options':'DENY','Referrer-Policy':'strict-origin-when-cross-origin','X-Content-Type-Options':'nosniff'};
+function missingPage(req,path){
+ const funnel=path.startsWith('/f/'),title=funnel?'Este funil não está disponível':'Página não encontrada';
+ const body='<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>'+title+' · yshorts</title><link rel="stylesheet" href="/style.css"></head><body><main class="missing-page"><section class="missing-card"><img src="/assets/favicon.svg" alt="yshorts" width="42" height="42"><p class="missing-code">404</p><h1>'+title+'</h1><p>'+(funnel?'Confira o endereço que você recebeu ou peça um novo link a quem compartilhou este funil.':'Confira o endereço ou volte para a página inicial.')+'</p>'+(!funnel?'<a class="btn primary" href="/">Ir para o início</a>':'')+'</section></main></body></html>';
+ return new Response(req.method==='HEAD'?null:body,{status:404,headers:htmlHeaders});
+}
+async function handle(req,env){const url=new URL(req.url),p=url.pathname;
+ if(p==='/healthz')return json({service:'yshorts',status:'ok',database:!!env.DB,storage:!!env.MEDIA});
+ if(p==='/assets/login-dog-training.webp'&&(req.method==='GET'||req.method==='HEAD')){
+  const headers={'Content-Type':'image/webp','Cache-Control':'public,max-age=86400','X-Content-Type-Options':'nosniff'};
+  return new Response(req.method==='HEAD'?null:Uint8Array.from(atob(LOGIN_DEMO_PHOTO),char=>char.charCodeAt(0)),{headers});
+ }
+ if(!['GET','HEAD'].includes(req.method))originGuard(req);
+ if(p==='/api/auth/email/request'&&req.method==='POST'){
+  const {email}=await bodyJSON(req,4096);
+  const result=await requestEmailLogin({db:env.DB,email,ip:req.headers.get('CF-Connecting-IP')||'unknown',origin:url.origin,apiKey:env.RESEND_API_KEY,secret:env.AUTH_OTP_SECRET,from:env.RESEND_FROM||'yshorts <onboarding@resend.dev>'});
+  return json({challengeId:result.challengeId,expiresAt:result.expiresAt,resendAfter:result.resendAfter,message:'Se o e-mail estiver autorizado, você receberá um código de acesso.'},200,{'Set-Cookie':`ys_login_challenge=${result.browserToken}; HttpOnly; Secure; SameSite=Strict; Path=/api/auth/email; Max-Age=600`});
+ }
+ if(p==='/api/auth/email/verify'&&req.method==='POST'){
+  const {challengeId,code}=await bodyJSON(req,4096);
+  const browserToken=req.headers.get('Cookie')?.match(/(?:^|;\s*)ys_login_challenge=([a-f0-9]{64})(?:;|$)/)?.[1];
+  const result=await verifyEmailLogin({db:env.DB,challengeId,code,browserToken,origin:url.origin,secret:env.AUTH_OTP_SECRET});
+  const headers=new Headers({'Cache-Control':'no-store'});headers.append('Set-Cookie',`ys_session=${result.sessionToken}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=43200`);headers.append('Set-Cookie','ys_login_challenge=; HttpOnly; Secure; SameSite=Strict; Path=/api/auth/email; Max-Age=0');
+  return Response.json({ok:true,verified:true},{headers});
+ }
+ if(['/api/login','/api/auth/login'].includes(p)&&req.method==='POST'){
+  const data=await bodyJSON(req,4096);const result=await passwordLogin({db:env.DB,email:data.email,password:data.password,ip:req.headers.get('CF-Connecting-IP')||'unknown',secret:env.AUTH_OTP_SECRET});return json({ok:true},200,{'Set-Cookie':`ys_session=${result.sessionToken}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=43200`});
+ }
+ if(['/api/auth/register','/api/auth/register/resend','/api/auth/register/verify'].includes(p)&&req.method==='POST'){
+  const data=await bodyJSON(req,4096),browserToken=req.headers.get('Cookie')?.match(/(?:^|;\s*)ys_signup=([a-f0-9]{64})(?:;|$)/)?.[1];
+  const args={db:env.DB,email:data.email,password:data.password,challengeId:data.challengeId,code:data.code,browserToken,ip:req.headers.get('CF-Connecting-IP')||'unknown',origin:url.origin,secret:env.AUTH_OTP_SECRET,apiKey:env.RESEND_API_KEY,from:env.RESEND_FROM||'yshorts <onboarding@resend.dev>'};
+  if(p.endsWith('/verify')){const r=await verifyRegistration(args);const headers=new Headers({'Cache-Control':'no-store'});headers.append('Set-Cookie',`ys_session=${r.sessionToken}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=43200`);headers.append('Set-Cookie','ys_signup=; HttpOnly; Secure; SameSite=Strict; Path=/api/auth/register; Max-Age=0');return Response.json({ok:true},{headers});}
+  const r=await (p.endsWith('/resend')?resendRegistration(args):registerAccount(args));return json({challengeId:r.challengeId,expiresAt:r.expiresAt,resendAfter:r.resendAfter,email:r.email},200,{'Set-Cookie':`ys_signup=${r.browserToken}; HttpOnly; Secure; SameSite=Strict; Path=/api/auth/register; Max-Age=600`});
+ }
+ if(p==='/api/logout'&&req.method==='POST'){const token=cookie(req);if(token)await env.DB.prepare('DELETE FROM admin_sessions WHERE token_hash=?').bind(await hash(token)).run();return json({ok:true},200,{'Set-Cookie':'ys_session=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0'});}
+ if(p.startsWith('/api/admin/')){const account=await admin(req,env);env={...env,workspaceId:account.workspaceId,account};
+  if(p==='/api/admin/workspace'&&req.method==='GET'){const row=await workspace(env);const library=await mediaLibrary(env,row.state);row.state.media=[...library.filter(m=>!m.kind||m.kind==='video').map(m=>({...m,poster:row.state.media?.find(old=>old.id===m.id)?.poster||m.poster})),...(row.state.pendingMedia||[]).filter(m=>m.kind==='video'&&!library.some(real=>real.id===m.id))];const visits=await env.DB.prepare('SELECT * FROM domain_visits').all();for(const d of row.state.domains)d.lastSeen=visits.results.find(x=>x.hostname===d.hostname)?.last_seen||null;return json({...row,account,storageReady:!!env.MEDIA,storage:await storageStatus(env)});}
+  if(p==='/api/admin/workspace'&&req.method==='PUT')return saveWorkspace(req,env);
+  if(p==='/api/admin/import/preview'&&req.method==='POST'){const data=await bodyJSON(req);return json(await previewFunnelImport(env,{manifest:data?.manifest,files:data?.files},{mediaLibrary}));}
+  if(p==='/api/admin/import'&&req.method==='POST'){const data=await bodyJSON(req);return json(await commitFunnelImport(env,{manifest:data?.manifest,requestId:data?.requestId},{workspace,mediaLibrary,validateConfig}),201);}
+  if(p==='/api/admin/products/trash'&&req.method==='GET')return json(await listDeletedProducts(env));
+  if((p==='/api/admin/products/delete'||p==='/api/admin/products/restore')&&req.method==='POST'){const data=await bodyJSON(req,4096);return json(await (p.endsWith('/delete')?deleteProduct:restoreProduct)(env,{productId:data?.productId,revision:data?.revision},{workspace,validateConfig}));}
+  if(p==='/api/admin/funnels/trash'&&req.method==='GET')return json(await listDeletedFunnels(env));
+  if((p==='/api/admin/funnels/delete'||p==='/api/admin/funnels/restore')&&req.method==='POST'){const data=await bodyJSON(req,4096);return json(await (p.endsWith('/delete')?deleteFunnel:restoreFunnel)(env,{funnelId:data?.funnelId,revision:data?.revision},{workspace,validateConfig}));}
+  if(p==='/api/admin/storage'&&req.method==='GET')return json(await storageStatus(env));
+  if(p==='/api/admin/publish'&&req.method==='POST')return publish(req,env);
+  if(p==='/api/admin/upload'&&req.method==='POST')return upload(req,env);
+  if(p==='/api/admin/install-demo'&&req.method==='POST'){if(account.role!=='owner')fail(403,'OWNER_REQUIRED','Esta configuração é gerenciada pelo administrador da plataforma.');return installDemo(env);}
+  if(p==='/api/admin/metrics'&&req.method==='GET'){const funnelId=url.searchParams.get('funnelId');if(funnelId&&!(await workspace(env)).state.funnels.some(f=>f.id===funnelId))fail(404,'FUNNEL_NOT_FOUND','Funil não encontrado neste espaço.');const sql='SELECT e.funnel_id,e.step_id,e.type,count(*) AS count FROM events e JOIN visitor_sessions s ON s.id=e.session_id WHERE s.workspace_id=?'+(funnelId?' AND e.funnel_id=?':'')+' GROUP BY e.funnel_id,e.step_id,e.type LIMIT 2000';const r=await env.DB.prepare(sql).bind(workspaceId(env),...(funnelId?[funnelId]:[])).all();return json({items:r.results});}
+  fail(404,'NOT_FOUND','Rota administrativa não encontrada.');
+ }
+ if(p.startsWith('/media/')&&['GET','HEAD'].includes(req.method))return serveMedia(req,env,p.slice(7));
+ if(p==='/api/public/resolve'&&req.method==='GET'){const pub=await publication(req,env);return json({snapshot:JSON.parse(pub.snapshot)});}
+ if(p==='/api/public/sessions'&&req.method==='POST'){const data=await bodyJSON(req,4096);const fake=new URL(req.url);fake.searchParams.set('path',data.path||'/');const pub=await publication(new Request(fake,{headers:req.headers}),env);const id=uuid(),token=random();await env.DB.prepare('INSERT INTO visitor_sessions(id,funnel_id,version,snapshot,token_hash,expires_at,workspace_id) VALUES(?,?,?,?,?,?,?)').bind(id,JSON.parse(pub.snapshot).id,pub.version,pub.snapshot,await hash(token),now()+86400,pub.workspace_id).run();return json({sessionId:id,token,snapshot:JSON.parse(pub.snapshot)},201);}
+ if(p==='/api/public/events'&&req.method==='POST'){const s=await visitor(req,env),input=await bodyJSON(req,16384);if(!Array.isArray(input.events)||input.events.length>25)fail(422,'EVENTS','Lote inválido.');const snap=JSON.parse(s.snapshot);const stmts=[];for(const e of input.events){if(!/^[a-zA-Z0-9-]{1,80}$/.test(e.id)||!['session_started','video_started','video_completed','choice_selected','offer_shown','checkout_attempt'].includes(e.type)||!snap.graph.nodes.some(n=>n.id===e.nodeId)&&e.type!=='session_started')fail(422,'EVENT','Evento inválido.');stmts.push(env.DB.prepare('INSERT OR IGNORE INTO events(id,session_id,funnel_id,step_id,type,utm) VALUES(?,?,?,?,?,?)').bind(e.id,s.id,s.funnel_id,e.nodeId||null,e.type,JSON.stringify(cleanUTM(e.utm))));}if(stmts.length)await env.DB.batch(stmts);return json({ok:true});}
+ if(p.startsWith('/api/'))fail(404,'NOT_FOUND','Rota não encontrada.');
+ if(p==='/funil-modelo.json'&&req.method==='GET')return json(exampleFunnelManifest(),200,{'Content-Disposition':'attachment; filename="yshorts-funil-modelo.json"','X-Content-Type-Options':'nosniff'});
+ const textAssets={'/stage-video.js':[STAGE_VIDEO_SOURCE,'text/javascript'],'/preview-controls.js':[PREVIEW_CONTROLS_SOURCE,'text/javascript'],'/product-actions.js':[PRODUCT_ACTIONS_SOURCE,'text/javascript'],'/checkout.js':[CHECKOUT_SOURCE,'text/javascript'],'/quiz-playback.js':[QUIZ_PLAYBACK_SOURCE,'text/javascript'],'/video-covers.js':[VIDEO_COVERS_SOURCE,'text/javascript'],'/funnel-actions.js':[FUNNEL_ACTIONS_SOURCE,'text/javascript'],'/funnel-results.js':[FUNNEL_RESULTS_SOURCE,'text/javascript'],'/video-batch.js':[VIDEO_BATCH_SOURCE,'text/javascript'],'/media-drafts.js':[MEDIA_DRAFTS_SOURCE,'text/javascript'],'/funnel-import.js':[IMPORT_SOURCE,'text/javascript'],'/import-ui.js':[IMPORT_UI_SOURCE,'text/javascript'],'/funnel-schema.json':[IMPORT_SCHEMA,'application/json'],'/account-access.js':[ACCOUNT_ACCESS_SOURCE,'text/javascript'],'/visuals.js':[VISUAL_SOURCE,'text/javascript'],'/visual-editor.js':[VISUAL_EDITOR_SOURCE,'text/javascript'],'/visual-engine.css':[VISUAL_CSS,'text/css'],'/app.js':[APP,'text/javascript'],'/model.js':[MODEL_SOURCE,'text/javascript'],'/style.css':[CSS,'text/css'],'/assets/favicon.svg':[ICON,'image/svg+xml']};if(textAssets[p])return new Response(textAssets[p][0],{headers:{'Content-Type':textAssets[p][1]+'; charset=utf-8','Cache-Control':'no-cache'}});
+ if(p.startsWith('/assets/')){if(env.MEDIA){const o=await env.MEDIA.get('builtin/'+p.slice(8),req.headers.has('Range')?{range:req.headers}:undefined);if(o){const h=new Headers({'Content-Type':p.endsWith('.mp4')?'video/mp4':'image/jpeg','Accept-Ranges':'bytes','Cache-Control':'public,max-age=86400'});if(req.headers.has('Range')&&o.range){h.set('Content-Range',`bytes ${o.range.offset}-${o.range.offset+o.range.length-1}/${o.size}`);h.set('Content-Length',String(o.range.length));}return new Response(o.body,{status:req.headers.has('Range')&&o.range?206:200,headers:h});}}const remote={ '/assets/presenter.mp4':'https://assets.mixkit.co/videos/42323/42323-360.mp4','/assets/presenter.jpg':'https://assets.mixkit.co/videos/42323/42323-thumb-360-0.jpg'}[p];if(remote){const headers={};if(req.headers.has('Range'))headers.Range=req.headers.get('Range');const r=await fetch(remote,{headers});return new Response(r.body,{status:r.status,headers:{'Content-Type':p.endsWith('.mp4')?'video/mp4':'image/jpeg',...(r.headers.has('Content-Range')?{'Content-Range':r.headers.get('Content-Range')}:{}),'Accept-Ranges':'bytes','Cache-Control':'public,max-age=86400'}});}fail(404,'NOT_FOUND','Mídia demonstrativa indisponível.');}
+ let publicMode=false;
+ if(!['/admin','/admin/','/login','/cadastro'].includes(p)){
+  try{await publication(new Request(url.origin+'/api/public/resolve?path='+encodeURIComponent(p)),env,{metadataOnly:true});publicMode=true;}
+  catch(error){if(error.code!=='NOT_PUBLISHED')throw error;if(p!=='/')return missingPage(req,p);}
+ }
+ const html=HTML.replaceAll('href="./','href="/').replaceAll('src="./','src="/').replace('<script type="module"',`<script>window.__YSHORTS__=${JSON.stringify({mode:publicMode?'public':'admin'})}</script><script type="module"`);return new Response(req.method==='HEAD'?null:html,{headers:htmlHeaders});
+}
+export default {async fetch(req,env){try{return await handle(req,env);}catch(e){const status=e.status||500;console.error(JSON.stringify({requestId:uuid(),code:e.code||'INTERNAL',status}));return json({error:{code:e.code||'INTERNAL',message:e.status?e.message:'Não foi possível concluir. Tente novamente.',...(e.code==='IMPORT_INVALID'&&Array.isArray(e.issues)?{issues:e.issues}:{})}},status);}}};

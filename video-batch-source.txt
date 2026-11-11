@@ -1,0 +1,65 @@
+const videoLimit=50*1024*1024;
+const key=value=>String(value||'').normalize('NFC').trim().toLocaleLowerCase('pt-BR');
+export function validateVideoFile(file){if(!file||!Number.isSafeInteger(file.size)||file.size<=0||file.size>videoLimit)throw Error('Use um vídeo de até 50 MB.');if(file.type!=='video/mp4'&&(file.type||!file.name.toLowerCase().endsWith('.mp4')))throw Error('Use um arquivo MP4 (H.264).');}
+export function createVideoJobs(files,context={}){
+ const counts=new Map();for(const f of files)counts.set(key(f.name),(counts.get(key(f.name))||0)+1);
+ return files.map((file,index)=>{const candidates=(context.pending||[]).filter(m=>m.kind==='video'&&key(m.pendingSource?.file||m.name)===key(file.name));const explicit=files.length===1?context.pendingId:null;return {id:'video-'+index,file,status:'queued',progress:0,error:'',asset:null,pendingId:explicit||(counts.get(key(file.name))===1&&candidates.length===1?candidates[0].id:null),ambiguous:counts.get(key(file.name))>1||candidates.length>1,linkedSteps:0};});
+}
+export async function runVideoJobs(job,deps){
+ if(job.running)return;job.running=true;job.stopped='';deps.change?.();
+ try{
+  for(const row of job.rows){if(row.status!=='queued')continue;if(job.pauseRequested)break;
+   if(!deps.isCurrent()){job.stopped='Sua conta ou espaço mudou. Abra uma nova fila no espaço correto.';break;}
+   try{
+    if(!row.asset){validateVideoFile(row.file);row.status='checking';deps.change?.();row.duration=await deps.duration(row.file);if(!Number.isFinite(row.duration)||row.duration<=0||row.duration>120)throw Error('Use um MP4 de até 2 minutos.');if(!deps.isCurrent())throw Object.assign(Error('Seu espaço mudou.'),{code:'WORKSPACE_CHANGED'});row.status='uploading';deps.change?.();row.asset=await deps.upload(row.file,row.duration,value=>{row.progress=Math.max(0,Math.min(1,value));deps.change?.();});}
+    row.status='saving';deps.change?.();if(!deps.isCurrent())throw Object.assign(Error('Seu espaço mudou. O arquivo já enviado permanece na biblioteca original.'),{code:'WORKSPACE_CHANGED'});
+    row.linkedSteps=await deps.save(row.asset,row,job.autoMatch!==false)||0;row.status='done';row.error='';row.progress=1;
+   }catch(error){row.status='failed';row.error=error.message||'O envio falhou.';if([401,403,409,503,507].includes(error.status)||error.code==='WORKSPACE_CHANGED'){job.stopped=row.error;break;}}
+   deps.change?.();
+  }
+ }finally{job.running=false;deps.change?.();}
+}
+export function readVideoDuration(file){return new Promise((resolve,reject)=>{
+ const video=document.createElement('video'),src=URL.createObjectURL(file);let timer,finished=false;
+ function done(error){if(finished)return;finished=true;clearTimeout(timer);video.onloadedmetadata=null;video.onerror=null;const duration=video.duration;video.removeAttribute('src');video.load();URL.revokeObjectURL(src);if(error)reject(error);else resolve(duration);}
+ video.preload='metadata';video.muted=true;video.onloadedmetadata=()=>done();video.onerror=()=>done(Error('Não foi possível abrir este MP4. Exporte em H.264.'));timer=setTimeout(()=>done(Error('O vídeo demorou para abrir. Verifique o arquivo.')),20000);video.src=src;
+ });}
+export function uploadVideoRequest(file,duration,onProgress=()=>{}){return new Promise((resolve,reject)=>{
+ const xhr=new XMLHttpRequest();xhr.open('POST','/api/admin/upload?'+new URLSearchParams({kind:'video',name:file.name,duration}));xhr.responseType='json';xhr.timeout=15*60*1000;xhr.setRequestHeader('Content-Type','video/mp4');
+ xhr.upload.onprogress=e=>{if(e.lengthComputable)onProgress(e.loaded/e.total);};
+ xhr.onload=()=>{const data=xhr.response;if(xhr.status>=200&&xhr.status<300&&data?.id)resolve(data);else reject(Object.assign(Error(data?.error?.message||'Não foi possível enviar o vídeo.'),{status:xhr.status,code:data?.error?.code}));};
+ xhr.onerror=()=>reject(Error('Falha de conexão. Tente novamente este arquivo.'));xhr.ontimeout=()=>reject(Error('O envio demorou demais. Verifique a conexão e tente novamente.'));xhr.send(file);
+ });}
+
+export function createVideoBatchUploader(deps){
+ const esc=deps.escape;let job=null,renderedAt=0;
+ const totals=()=>({done:job.rows.filter(r=>r.status==='done').length,failed:job.rows.filter(r=>r.status==='failed').length,queued:job.rows.filter(r=>r.status==='queued').length});
+ const statuses={queued:'Na fila',checking:'Conferindo vídeo…',uploading:'Enviando',saving:'Salvando no funil…',done:'Enviado',failed:'Falhou'};
+ function draw(force=false){
+  if(!job)return;const t=totals();let dock=document.querySelector('#video-upload-tray');if(!dock){dock=document.createElement('button');dock.id='video-upload-tray';dock.className='video-upload-tray';dock.type='button';dock.dataset.videoBatchAction='show';document.body.append(dock);}
+  dock.textContent=t.done+'/'+job.rows.length+' vídeos enviados · '+(job.running?'Ver fila':t.queued?'Continuar fila':'Ver resultado');
+  if(!job.dialog?.isConnected)return;const d=job.dialog;
+  d.querySelector('#video-batch-summary').textContent=t.done+' de '+job.rows.length+' enviados'+(t.failed?' · '+t.failed+' com falha':'')+(job.pauseRequested&&job.running?' · pausando após o vídeo atual':'');
+  const active=job.rows.find(r=>['checking','uploading','saving'].includes(r.status));const progress=(t.done+(active?.progress||0))/job.rows.length;d.querySelector('progress').value=progress;
+  d.querySelector('#video-batch-message').textContent=job.stopped||(!job.running&&t.queued?'Você pode continuar os arquivos que faltam.':!job.running?'Os arquivos enviados estão salvos.':'Você pode fechar esta janela e acompanhar pelo indicador no canto. Mantenha esta aba aberta até o envio terminar.');
+  const start=d.querySelector('[data-video-batch-action="start"]'),pause=d.querySelector('[data-video-batch-action="pause"]'),retry=d.querySelector('[data-video-batch-action="retry"]');start.disabled=job.running||!t.queued;start.textContent=t.done||job.pauseRequested?'Continuar envio':'Iniciar envio';pause.disabled=!job.running||job.pauseRequested;retry.disabled=job.running||!t.failed;d.querySelector('#video-batch-auto').disabled=job.running||job.rows.some(r=>r.asset);d.querySelector('[data-video-batch-action="new"]').disabled=job.running;
+  if(force||Date.now()-renderedAt>150||!job.running){renderedAt=Date.now();d.querySelector('#video-batch-rows').innerHTML=job.rows.map(row=>'<li class="video-batch-row '+row.status+'"><div><strong>'+esc(row.file.name)+'</strong><small>'+Math.ceil(row.file.size/1024/1024)+' MB'+(row.ambiguous?' · nome repetido: associação manual':'')+'</small></div><div><span>'+esc(statuses[row.status])+(row.status==='uploading'?' '+Math.round(row.progress*100)+'%':'')+'</span>'+(row.error?'<small class="video-batch-error">'+esc(row.error)+'</small>':row.status==='done'?'<small>'+(row.linkedSteps?'Associado a '+row.linkedSteps+' etapa(s)':'Disponível na biblioteca')+'</small>':'')+'</div></li>').join('');}
+ }
+ function show(){
+  if(!job||job.dialog?.isConnected)return;const current=job;
+  job.dialog=deps.modal('Enviar vídeos em massa',`<p class="batch-intro">${job.rows.length} arquivo(s) selecionado(s). MP4 de até 50 MB e 2 minutos cada. Os vídeos serão enviados em fila.</p><label class="check-field"><input id="video-batch-auto" type="checkbox" ${job.autoMatch?'checked':''}> Associar pelo nome aos vídeos pendentes do funil atual</label><p class="batch-hint">${esc(job.context.funnelName||'Biblioteca de vídeos')}. Nomes sem correspondência única ficam na biblioteca para você escolher depois.</p><div id="video-batch-summary" class="video-batch-summary" aria-live="polite"></div><progress class="video-batch-progress" max="1" value="0" aria-label="Progresso do envio dos vídeos"></progress><p id="video-batch-message" role="status"></p><ul id="video-batch-rows" class="video-batch-rows"></ul><div class="video-batch-actions"><button type="button" class="btn" data-video-batch-action="new">Selecionar outros vídeos</button><button type="button" class="btn" data-video-batch-action="retry">Tentar arquivos com falha</button><button type="button" class="btn" data-video-batch-action="pause">Pausar após este vídeo</button><button type="button" class="btn primary" data-video-batch-action="start">Iniciar envio</button></div>`,'video-batch-modal');
+  job.dialog.addEventListener('close',()=>{if(job!==current)return;job.dialog=null;deps.refresh();if(!job.running&&!totals().queued){document.querySelector('#video-upload-tray')?.remove();job=null;}});draw(true);
+ }
+ function open(context=deps.context()){
+  if(job){show();return;}if(!deps.ready()){deps.toast('Ative e conecte o R2 para enviar vídeos.');return;}
+  const input=document.createElement('input');input.type='file';input.multiple=true;input.accept='video/mp4,.mp4';input.onchange=()=>{const files=[...input.files];if(!files.length)return;if(files.length>200){deps.toast('Selecione até 200 vídeos de uma vez.');return;}job={rows:createVideoJobs(files,context),context,autoMatch:true,running:false,pauseRequested:false,stopped:'',dialog:null};show();};input.click();
+ }
+ async function start(retry=false){
+  if(!job||job.running)return;const current=job;try{await deps.before(current.context);}catch(e){current.stopped=e.message;draw(true);return;}
+  if(job!==current)return;if(retry)for(const row of job.rows)if(row.status==='failed'){row.status='queued';row.error='';}job.autoMatch=job.dialog?.querySelector('#video-batch-auto').checked??job.autoMatch;job.pauseRequested=false;
+  await runVideoJobs(job,{duration:readVideoDuration,upload:deps.upload,save:(asset,row,auto)=>deps.save(asset,row,auto,job.context,job.rows.length),isCurrent:()=>deps.isCurrent(job.context),change:draw});
+  if(job===current){draw(true);const t=totals();if(!t.queued)deps.toast(t.done+' vídeo(s) enviado(s)'+(t.failed?' · '+t.failed+' com falha.':'.'));}
+ }
+ document.addEventListener('click',event=>{const button=event.target.closest('[data-video-batch-action]');if(!button)return;const action=button.dataset.videoBatchAction;if(action==='show')show();if(action==='start')start();if(action==='retry')start(true);if(action==='pause'&&job){job.pauseRequested=true;draw(true);}if(action==='new'&&job&&!job.running){deps.closeModal();if(job){document.querySelector('#video-upload-tray')?.remove();job=null;}open();}});
+ return {open};
+}

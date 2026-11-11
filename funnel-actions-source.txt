@@ -1,0 +1,18 @@
+export function typedNameField(name,escape){
+ return '<label class="field typed-confirmation"><span>Digite <strong>'+escape(name)+'</strong> para confirmar</span><input type="text" data-confirm-name="'+escape(name)+'" autocomplete="off" spellcheck="false"></label>';
+}
+export function typedNameMatches(dialog,name){
+ return dialog?.querySelector('[data-confirm-name]')?.value.trim()===name.trim();
+}
+export function createFunnelActions(deps){
+ const esc=deps.escape;let deleting=null;
+ function confirm(id){const f=deps.state().funnels.find(f=>f.id===id);if(!f)return;deleting={id:f.id,name:f.name};const d=deps.modal('Excluir este funil?',`<div class="delete-funnel-details"><strong>${esc(f.name)}</strong><p>${f.graph.nodes.length} etapa(s) e todas as conexões serão movidas para a lixeira.</p>${f.published?'<p>O link publicado sairá do ar e os vínculos com domínios serão retirados.</p>':''}<p>Você poderá restaurar o funil como rascunho. Vídeos e produtos continuam disponíveis na biblioteca.</p></div>${typedNameField(f.name,esc)}<div class="form-error" role="alert"></div><div class="modal-actions"><button class="btn" type="button" data-action="close-modal">Cancelar</button><button class="btn danger" type="button" data-funnel-action="confirm-delete" data-confirm-submit disabled>${deps.icon('trash')} Excluir funil inteiro</button></div>`,'delete-funnel-modal');d.dataset.funnelId=f.id;}
+ async function deleteConfirmed(button){const d=button.closest('dialog'),target=deleting;if(!target||d.dataset.funnelId!==target.id||!typedNameMatches(d,target.name))return;button.disabled=true;try{const revision=await deps.before();const result=await deps.api('/api/admin/funnels/delete',{method:'POST',body:{funnelId:target.id,revision}});deps.closeModal();await deps.after('delete',result);deps.toast('Funil movido para a lixeira.');}catch(e){if(d.isConnected){d.querySelector('.form-error').textContent=e.message;button.disabled=false;}}}
+ async function openTrash(){
+  const d=deps.modal('Lixeira de funis','<p class="trash-intro">Restaure um funil para continuar editando. A restauração mantém o link público desligado até você publicar novamente.</p><p data-trash-status role="status">Carregando lixeira…</p><div class="funnel-trash-list"></div>','funnel-trash-modal');
+  try{const data=await deps.api('/api/admin/funnels/trash');if(!d.isConnected)return;d.querySelector('[data-trash-status]').textContent=data.items.length?data.items.length+' funil(is) na lixeira.':'A lixeira está vazia.';d.querySelector('.funnel-trash-list').innerHTML=data.items.map(f=>'<div class="funnel-trash-row"><div><strong>'+esc(f.name)+'</strong><small>'+Number(f.steps||0)+' etapa(s)</small></div><button class="btn small" type="button" data-funnel-action="restore" data-id="'+esc(f.funnel_id)+'">'+deps.icon('undo')+' Restaurar rascunho</button></div>').join('');}catch(e){if(d.isConnected)d.querySelector('[data-trash-status]').textContent=e.message;}
+ }
+ async function restore(button){const d=button.closest('dialog');button.disabled=true;try{const revision=await deps.before();const result=await deps.api('/api/admin/funnels/restore',{method:'POST',body:{funnelId:button.dataset.id,revision}});deps.closeModal();await deps.after('restore',result);deps.toast('Funil restaurado como rascunho. Revise e publique quando quiser.');}catch(e){if(d.isConnected){d.querySelector('[data-trash-status]').textContent=e.message;button.disabled=false;}}}
+ document.addEventListener('click',e=>{const button=e.target.closest('[data-funnel-action]');if(!button)return;if(button.dataset.funnelAction==='confirm-delete')deleteConfirmed(button);if(button.dataset.funnelAction==='restore')restore(button);});
+ return {confirm,openTrash};
+}

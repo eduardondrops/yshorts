@@ -1,0 +1,39 @@
+export function createAccountAccess({api,escape:esc,layout,icon,onAuthenticated}){
+ const $=selector=>document.querySelector(selector);let email='',pending=null,timer=null;
+ try{const data=JSON.parse(sessionStorage.getItem('ys-registration')||'null');if(data&&typeof data.challengeId==='string'&&typeof data.email==='string'&&Number.isFinite(data.expiresAt)&&data.expiresAt>Date.now()/1000){pending=data;email=data.email;}}catch{}
+ const clearTimer=()=>{if(timer)clearInterval(timer);timer=null;};
+ function remember(value){pending=value;try{if(value)sessionStorage.setItem('ys-registration',JSON.stringify(value));else sessionStorage.removeItem('ys-registration');}catch{}}
+ function passwordField(label,id,name,autocomplete,minLength=1){return `<label class="field"><span>${label}</span><div class="auth-password-wrap"><input id="${id}" type="password" name="${name}" aria-label="${label}" required minlength="${minLength}" maxlength="200" autocomplete="${autocomplete}" placeholder="${name==='confirmation'?'Repita sua senha':'Sua senha'}"><button type="button" data-access-action="toggle-password" data-target="${id}" aria-label="Mostrar ${label.toLowerCase()}">Mostrar</button></div></label>`;}
+ function showLogin(message=''){
+  clearTimer();$('#app').innerHTML=layout(`<section class="auth-card"><span class="auth-form-kicker">BEM-VINDO AO YSHORTS</span><h2>Entre no seu espaço.</h2><p>Use seu e-mail e senha para continuar criando suas conversas.</p><form data-form="account-login"><label class="field"><span>E-mail</span><input type="email" name="email" required autocomplete="username" inputmode="email" maxlength="254" value="${esc(email)}" placeholder="voce@exemplo.com"></label>${passwordField('Senha','login-password','password','current-password')}<div class="form-error" role="alert">${esc(message)}</div><button type="submit" class="btn primary auth-submit">Entrar ${icon('arrow')}</button></form><p class="auth-account-switch">Ainda não tem uma conta? <a href="/cadastro" data-access-action="register">Criar conta</a></p></section>`);
+ }
+ function showRegister(message=''){
+  clearTimer();$('#app').innerHTML=layout(`<section class="auth-card auth-register-card"><span class="auth-form-kicker">COMECE SEU PRÓPRIO CAMINHO</span><h2>Crie sua conta.</h2><p>Um espaço só seu para transformar vídeos em experiências interativas.</p><form data-form="account-register"><label class="field"><span>E-mail</span><input type="email" name="email" required autocomplete="email" inputmode="email" maxlength="254" value="${esc(email)}" placeholder="voce@exemplo.com"></label>${passwordField('Senha','signup-password','password','new-password',10)}<p class="auth-password-hint">Use pelo menos 10 caracteres.</p>${passwordField('Confirmar senha','signup-confirmation','confirmation','new-password',10)}<div class="form-error" role="alert">${esc(message)}</div><button type="submit" class="btn primary auth-submit">Criar conta ${icon('arrow')}</button></form><p class="auth-code-explanation">Vamos enviar um código para confirmar seu e-mail.</p><p class="auth-account-switch">Já tem uma conta? <a href="/login" data-access-action="login">Entrar</a></p></section>`);
+ }
+ function showVerification(message=''){
+  if(!pending){showRegister();return;}clearTimer();$('#app').innerHTML=layout(`<section class="auth-card"><span class="auth-mail-icon">${icon('check')}</span><h2>Confirme seu e-mail.</h2><p>Enviamos um código de confirmação para <strong>${esc(pending.email)}</strong>.</p><form data-form="account-verify"><label class="field"><span>Código de confirmação</span><input class="auth-code-input" type="text" name="code" required pattern="[0-9]{6}" maxlength="6" inputmode="numeric" autocomplete="one-time-code" placeholder="000000" aria-describedby="registration-expiry"></label><small class="auth-expiry" id="registration-expiry">O código vale por 10 minutos. Confira também o spam.</small><div class="form-error" role="alert">${esc(message)}</div><button type="submit" class="btn primary auth-submit">Confirmar e criar meu espaço ${icon('arrow')}</button></form><button type="button" class="auth-resend" data-access-action="resend">Reenviar código</button><button type="button" class="auth-password-link" data-access-action="edit-registration">Alterar cadastro</button></section>`);
+  const update=()=>{const button=$('[data-access-action="resend"]');if(!button){clearTimer();return;}const seconds=Math.max(0,Math.ceil((pending.resendAt-Date.now())/1000));button.disabled=seconds>0;button.textContent=seconds?'Reenviar código em '+seconds+'s':'Reenviar código';if(!seconds)clearTimer();};update();if(pending.resendAt>Date.now())timer=setInterval(update,1000);
+ }
+ function acceptChallenge(result){email=result.email;remember({email,challengeId:result.challengeId,expiresAt:result.expiresAt,resendAt:Date.now()+result.resendAfter*1000});showVerification();}
+ async function finish(){clearTimer();remember(null);history.replaceState(null,'','/admin');await onAuthenticated();}
+ function navigate(view){if(view==='login'){remember(null);history.pushState(null,'','/login');showLogin();}else{history.pushState(null,'','/cadastro');showRegister();}}
+ document.addEventListener('submit',async event=>{
+  const form=event.target;if(!['account-login','account-register','account-verify'].includes(form.dataset.form))return;event.preventDefault();const data=Object.fromEntries(new FormData(form)),button=form.querySelector('button[type="submit"]'),label=button.innerHTML,error=form.querySelector('.form-error');error.textContent='';
+  if(data.email)email=data.email.trim().toLowerCase();if(form.dataset.form==='account-register'&&data.password!==data.confirmation){error.textContent='As senhas precisam ser iguais.';return;}button.disabled=true;
+  try{
+   if(form.dataset.form==='account-login'){button.textContent='Entrando…';await api('/api/auth/login',{method:'POST',body:{email,password:data.password}});await finish();}
+   if(form.dataset.form==='account-register'){button.textContent='Criando sua conta…';const result=await api('/api/auth/register',{method:'POST',body:{email,password:data.password}});form.reset();acceptChallenge(result);}
+   if(form.dataset.form==='account-verify'){button.textContent='Confirmando…';await api('/api/auth/register/verify',{method:'POST',body:{challengeId:pending?.challengeId,code:data.code}});await finish();}
+  }catch(failure){error.textContent=failure.message;button.disabled=false;button.innerHTML=label;}
+ });
+ document.addEventListener('click',async event=>{
+  const control=event.target.closest('[data-access-action]');if(!control)return;event.preventDefault();const action=control.dataset.accessAction;
+  if(action==='login'||action==='register')navigate(action);
+  if(action==='toggle-password'){const input=document.getElementById(control.dataset.target);input.type=input.type==='password'?'text':'password';control.textContent=input.type==='password'?'Mostrar':'Ocultar';control.setAttribute('aria-label',(input.type==='password'?'Mostrar':'Ocultar')+' senha');}
+  if(action==='edit-registration'){remember(null);showRegister();}
+  if(action==='resend'&&pending&&Date.now()>=pending.resendAt){control.disabled=true;try{const result=await api('/api/auth/register/resend',{method:'POST',body:{challengeId:pending.challengeId}});acceptChallenge(result);}catch(failure){$('.auth-card .form-error').textContent=failure.message;control.disabled=false;}}
+ });
+ window.addEventListener('popstate',()=>{if(['/login','/cadastro'].includes(location.pathname))render();});
+ function render(message=''){if(pending&&pending.expiresAt>Date.now()/1000&&location.pathname!=='/login')showVerification(message);else if(location.pathname==='/cadastro')showRegister(message);else showLogin(message);}
+ return {render,showLogin,showRegister};
+}

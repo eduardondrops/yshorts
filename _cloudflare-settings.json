@@ -1,0 +1,71 @@
+{
+  "settings": {
+    "placement": {},
+    "compatibility_date": "2026-11-05",
+    "compatibility_flags": [],
+    "usage_model": "standard",
+    "tags": [
+      "yshorts"
+    ],
+    "tail_consumers": [],
+    "logpush": false,
+    "observability": {
+      "enabled": true,
+      "head_sampling_rate": 1,
+      "redact_query_string": true,
+      "logs": {
+        "enabled": true,
+        "head_sampling_rate": 1,
+        "persist": true,
+        "invocation_logs": true
+      },
+      "traces": {
+        "enabled": true,
+        "persist": true,
+        "head_sampling_rate": 0.05
+      }
+    },
+    "annotations": {
+      "workers/triggered_by": "upload"
+    },
+    "bindings": [
+      {
+        "name": "AUTH_OTP_SECRET",
+        "type": "secret_text"
+      },
+      {
+        "database_id": "04f23469-27f4-474e-a8d5-f7464fa67eb8",
+        "id": "04f23469-27f4-474e-a8d5-f7464fa67eb8",
+        "name": "DB",
+        "type": "d1"
+      },
+      {
+        "bucket_name": "yshorts-media",
+        "name": "MEDIA",
+        "type": "r2_bucket"
+      },
+      {
+        "name": "RESEND_API_KEY",
+        "type": "secret_text"
+      },
+      {
+        "name": "RESEND_FROM",
+        "text": "yshorts <acesso@yshorts.site>",
+        "type": "plain_text"
+      }
+    ]
+  },
+  "domains": [
+    {
+      "id": "8f662a825f6e862eb37acb0ef0d15f199d18e0ee",
+      "zone_id": "f2fbfda568a9cacb4a58d0849426418c",
+      "zone_name": "yshorts.site",
+      "hostname": "yshorts.site",
+      "service": "yshorts",
+      "environment": "production",
+      "cert_id": "1f157253-d204-4812-af6f-7244f04e7d25",
+      "previews_enabled": false,
+      "enabled": true
+    }
+  ]
+}

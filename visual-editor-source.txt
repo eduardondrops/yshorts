@@ -1,0 +1,91 @@
+import {createScene,decisionLayoutMode,visualStyle,normalizeVisualBox,defaultChoiceBox,renderVisualScene,validateVisualNode} from './visuals.js';
+
+export function createVisualEditor(deps){
+ const esc=deps.escape,$=selector=>document.querySelector(selector);let editor=null,gesture=null;
+ const pick=(values,current)=>values.map(([value,label])=>`<option value="${esc(value)}" ${value===current?'selected':''}>${esc(label)}</option>`).join('');
+ function selection(){
+  if(!editor)return null;const n=editor.draft,id=editor.selected;
+  if(id==='prompt')return {type:'prompt',data:n.scene.prompt,label:'Pergunta na tela'};
+  if(id==='cta')return {type:'cta',data:n.scene.cta,label:n.cta||'Botão da oferta'};
+  const choice=n.choices?.find(c=>c.id===id);if(choice)return {type:'choice',data:choice.visual,choice,label:choice.label};
+  const image=n.scene.images.find(i=>i.id===id);return image?{type:'image',data:image,label:image.label||'Imagem livre'}:null;
+ }
+ function boxFields(data){return `<div class="visual-section-title">Posição e tamanho <span>% do vídeo</span></div><div class="visual-box-fields">${[['x','Horizontal'],['y','Vertical'],['width','Largura'],['height','Altura']].map(([key,label])=>`<label class="field"><span>${label}</span><div class="visual-number"><input type="number" min="${key==='width'?8:key==='height'?4:0}" max="100" step="0.5" data-visual-field="${key}" value="${Math.round(data[key]*10)/10}" aria-label="${label} do elemento"><span>%</span></div></label>`).join('')}</div>`;}
+ function backgroundFields(data){return `<div class="visual-background-row"><label class="field"><span>Cor de fundo</span><input type="color" data-visual-field="background" value="${data.background==='transparent'?'#ffffff':data.background}"></label><label class="check-field"><input type="checkbox" data-visual-field="transparent" ${data.background==='transparent'?'checked':''}> Sem fundo</label></div>`;}
+ function renderLayers(){
+  const n=editor.draft,layers=[{id:'prompt',label:'Pergunta na tela',kind:'T'},...n.choices.map((c,i)=>({id:c.id,label:c.label||'Opção '+(i+1),kind:String.fromCharCode(65+i)})),...(n.kind==='offer'?[{id:'cta',label:n.cta||'Botão da oferta',kind:'↗'}]:[]),...n.scene.images.map(i=>({id:i.id,label:i.label||'Imagem livre',kind:'▧'}))];
+  $('#visual-layers').innerHTML=layers.map(l=>`<button type="button" class="visual-layer ${editor.selected===l.id?'selected':''}" data-visual-action="select" data-visual-id="${esc(l.id)}" aria-pressed="${editor.selected===l.id}"><span>${l.kind}</span><strong>${esc(l.label)}</strong></button>`).join('')+`${n.kind!=='end'&&n.choices.length<4?'<button type="button" class="visual-add-layer" data-visual-action="add-choice">+ Adicionar opção</button>':''}<div class="visual-layer-divider"></div><button type="button" class="visual-add-layer" data-visual-action="add-image">+ Imagem ou GIF livre</button><p class="visual-layer-hint">Opções avançam para outra etapa. Imagens livres decoram o vídeo.</p>`;
+ }
+ function renderStage(){if(!editor)return;$('#visual-scene').innerHTML=renderVisualScene(editor.draft,{editor:true,waiting:true,selectedId:editor.selected});$('#visual-scene').classList.toggle('visual-disabled',!editor.draft.scene.enabled);}
+ function renderProperties(){
+  const s=selection();if(!s)return;const d=s.data,n=editor.draft;let html=`<div class="visual-properties-title"><span>EDITAR ELEMENTO</span><h3>${esc(s.type==='choice'?'Opção de resposta':s.label)}</h3></div>`;
+  if(s.type==='prompt')html+=`<label class="field"><span>Pergunta na tela</span><textarea data-visual-field="text" maxlength="500" rows="3" placeholder="Que pergunta você quer mostrar?">${esc(d.text)}</textarea></label><div class="form-columns"><label class="field"><span>Tamanho do texto</span><input type="number" min="3" max="10" step="0.2" data-visual-field="fontSize" value="${d.fontSize}"></label><label class="field"><span>Cor do texto</span><input type="color" data-visual-field="color" value="${decisionLayoutMode(n)==='bottom'?'#ffffff':d.color}" ${decisionLayoutMode(n)==='bottom'?'disabled':''}></label></div><label class="field"><span>Alinhamento</span><select data-visual-field="align">${pick([['left','À esquerda'],['center','Centralizado'],['right','À direita']],d.align)}</select></label>`;
+  else{
+   html+=`<label class="field"><span>${s.type==='image'?'Nome da imagem':'Nome da opção'}</span><input type="text" data-visual-field="label" maxlength="${s.type==='image'?160:80}" value="${esc(s.label)}"></label>`;
+   if(s.type==='choice')html+=`<label class="field"><span>Próxima etapa</span><select data-visual-field="target"><option value="">Escolher próxima etapa…</option>${deps.getNodes().filter(x=>x.id!==n.id).map(x=>`<option value="${esc(x.id)}" ${s.choice.target===x.id?'selected':''}>${esc(x.title)}</option>`).join('')}</select></label>`;
+   html+=`<label class="field"><span>Link da imagem ou GIF</span><input type="url" data-visual-field="src" value="${esc(d.src)}" maxlength="2048" placeholder="https://.../imagem.gif"><small>${s.type==='image'?'Use um link direto para o arquivo.':'Deixe vazio para usar um botão de texto.'}</small></label><button type="button" class="btn visual-upload" data-visual-action="upload" ${deps.storageReady()?'':'disabled'}>${deps.icon('upload')} Enviar imagem ou GIF</button><input type="file" id="visual-file" accept="image/jpeg,image/png,image/webp,image/gif" hidden>${deps.storageReady()?'<p class="visual-small-note">JPG, PNG, WebP ou GIF · até 5 MB</p>':'<p class="visual-small-note">O envio de arquivos depende do R2. Você já pode usar links HTTPS.</p>'}<label class="field"><span>Ajuste da imagem</span><select data-visual-field="fit">${pick([['contain','Encaixar · mostrar imagem inteira'],['cover','Preencher · cortar as bordas'],['fill','Esticar · ocupar todo o espaço']],d.fit)}</select></label>${s.type!=='image'?`<label class="check-field visual-check"><input type="checkbox" data-visual-field="showLabel" ${d.showLabel?'checked':''}> Mostrar nome junto da imagem</label>`:''}`;
+  }
+  html+=decisionLayoutMode(n)==='bottom'&&s.type!=='image'?'<p class="visual-auto-position">Texto branco e botões ficam juntos no rodapé. Escolha posicionamento livre para mover ou redimensionar esses elementos.</p>':boxFields(d);
+  if(s.type!=='prompt')html+=`<label class="field"><span>Espaço interno <output id="visual-padding-value">${d.padding}%</output></span><input type="range" min="0" max="15" step="1" data-visual-field="padding" value="${d.padding}"></label><label class="field"><span>Cantos arredondados <output id="visual-radius-value">${d.radius}</output></span><input type="range" min="0" max="30" step="1" data-visual-field="radius" value="${d.radius}"></label>`;
+  html+=backgroundFields(d);
+  if(s.type==='prompt'||s.type==='image')html+=`<label class="field"><span>Quando mostrar</span><select data-visual-field="showWhen">${pick([['always','Durante todo o vídeo'],['choices','Quando o vídeo terminar']],d.showWhen||'choices')}</select></label>`;
+  if(s.type==='image'||s.type==='choice')html+=`<button type="button" class="text-action danger visual-remove" data-visual-action="remove">${deps.icon('trash')} Remover ${s.type==='image'?'imagem':'opção'}</button>`;
+  $('#visual-properties').innerHTML=html;
+ }
+ function renderAll(){renderLayers();renderStage();renderProperties();}
+ function setError(message=''){const el=$('#visual-error');if(el)el.textContent=message;}
+ function updateField(input){
+  if(!editor)return;const s=selection();if(!s)return;const field=input.dataset.visualField,d=s.data;
+  if(field==='label'){if(s.type==='choice')s.choice.label=input.value;else if(s.type==='cta')editor.draft.cta=input.value;else d.label=input.value;renderLayers();}
+  else if(field==='target')s.choice.target=input.value||null;
+  else if(field==='transparent'){d.background=input.checked?'transparent':'#ffffff';renderProperties();}
+  else if(['x','y','width','height'].includes(field)){if(!Number.isFinite(input.valueAsNumber))return;Object.assign(d,normalizeVisualBox({...d,[field]:input.valueAsNumber}));}
+  else if(['padding','radius','fontSize'].includes(field)){const value=input.valueAsNumber;if(!Number.isFinite(value))return;d[field]=field==='fontSize'?Math.min(10,Math.max(3,value)):value;const out=$('#visual-'+field+'-value');if(out)out.textContent=value+(field==='padding'?'%':'');}
+  else if(field==='showLabel')d.showLabel=input.checked;
+  else if(field==='src')d.src=input.value.trim();
+  else d[field]=input.value;
+  setError();renderStage();
+ }
+ function open(nodeId,choiceId){
+  const original=deps.getNodes().find(n=>n.id===nodeId);if(!original)return;const draft=structuredClone(original),defaults=createScene(draft);draft.scene={...defaults,...draft.scene,enabled:true,prompt:{...defaults.prompt,...draft.scene?.prompt},images:structuredClone(draft.scene?.images||[])};
+  draft.scene.prompt={...visualStyle(draft.scene.prompt,{x:8,y:37,width:84,height:14}),...draft.scene.prompt};draft.choices||=[];
+  draft.choices.forEach((c,i)=>{c.visual=visualStyle(c.visual,draft.kind==='offer'?{x:8,y:50+i*8,width:84,height:7}:defaultChoiceBox(i,draft.choices.length));});
+  draft.scene.cta=visualStyle(draft.scene.cta,{x:8,y:83,width:84,height:11});draft.scene.images=draft.scene.images.map(i=>({...i,...visualStyle(i,{x:25,y:12,width:50,height:28})}));
+  editor={nodeId,draft,selected:choiceId||(draft.kind==='offer'?'cta':draft.choices[0]?.id)||'prompt',uploading:false};
+  const m=deps.mediaFor(draft.mediaId),poster=deps.coverFor(m);
+  const dialog=deps.modal('Elementos no vídeo',`<div class="visual-editor-top"><div><span class="badge blue">9:16</span><strong>${esc(original.title)}</strong></div><label class="visual-decision-layout"><span>Posição do texto e botões</span><select id="visual-decision-layout" aria-label="Posição do texto e botões">${pick([['bottom','Na parte debaixo do vídeo'],['free','Posicionamento livre']],decisionLayoutMode(draft))}</select></label></div><div class="visual-workspace"><aside class="visual-layer-panel"><div class="visual-panel-heading">ELEMENTOS DA ETAPA</div><div id="visual-layers"></div><div class="visual-section-title">Organizar opções</div><div class="visual-presets"><button type="button" data-visual-action="grid">Grade 2 × 2</button><button type="button" data-visual-action="list">Lista</button></div></aside><section class="visual-artboard-panel"><div class="visual-stage"><img data-video-cover="${esc(m?.id)}" class="visual-poster" src="${esc(poster)}" alt="Fundo do vídeo" style="object-fit:${draft.scene.videoFit}"><div class="visual-stage-tools">${deps.icon('video')} <span>Prévia da etapa</span></div><div id="visual-scene" class="scene-root scene-editor" role="application" aria-label="Editor de elementos no vídeo 9 por 16"></div></div><p class="visual-canvas-hint">No rodapé, texto e botões se ajustam juntos.<br>Use posicionamento livre para arrastar e redimensionar.</p><div class="visual-video-settings"><label><span>Enquadramento do vídeo</span><select id="visual-video-fit">${pick([['cover','Preencher 9:16'],['contain','Encaixar vídeo inteiro']],draft.scene.videoFit)}</select></label><label><span>Escurecer ao mostrar opções</span><input type="range" id="visual-shade" min="0" max="70" value="${draft.scene.shade}"></label></div></section><aside class="visual-properties" id="visual-properties"></aside></div><div class="visual-editor-footer"><p id="visual-error" role="alert"></p><div><button type="button" class="btn" data-action="close-modal">Cancelar</button><button type="button" class="btn primary" data-visual-action="save">Salvar elementos ${deps.icon('check')}</button></div></div>`,'visual-editor-modal');
+  dialog.addEventListener('close',()=>{editor=null;gesture=null;});renderAll();
+  const surface=$('#visual-scene');
+  surface.addEventListener('pointerdown',event=>{
+   if(event.button!==0)return;const item=event.target.closest('[data-scene-item]');if(!item)return;event.preventDefault();editor.selected=item.dataset.sceneItem;const s=selection();if(decisionLayoutMode(editor.draft)==='bottom'&&s.type!=='image'){renderAll();return;}const rect=surface.getBoundingClientRect();gesture={id:event.pointerId,resize:!!event.target.closest('[data-scene-resize]'),x:event.clientX,y:event.clientY,box:{...s.data},rect};renderAll();surface.setPointerCapture(event.pointerId);
+  });
+  surface.addEventListener('pointermove',event=>{
+   if(!gesture||!editor)return;const data=selection().data,dx=(event.clientX-gesture.x)/gesture.rect.width*100,dy=(event.clientY-gesture.y)/gesture.rect.height*100;
+   Object.assign(data,normalizeVisualBox(gesture.resize?{...gesture.box,width:gesture.box.width+dx,height:gesture.box.height+dy}:{...gesture.box,x:gesture.box.x+dx,y:gesture.box.y+dy}));renderStage();for(const key of ['x','y','width','height']){const input=$(`[data-visual-field="${key}"]`);if(input)input.value=Math.round(data[key]*10)/10;}
+  });
+  const finish=event=>{if(!gesture)return;gesture=null;if(surface.hasPointerCapture(event.pointerId))surface.releasePointerCapture(event.pointerId);};surface.addEventListener('pointerup',finish);surface.addEventListener('pointercancel',finish);
+  surface.addEventListener('keydown',event=>{if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key)||!event.target.closest('[data-scene-item]'))return;event.preventDefault();if(decisionLayoutMode(editor.draft)==='bottom'&&selection().type!=='image')return;const d=selection().data,step=event.shiftKey?5:1;Object.assign(d,normalizeVisualBox({...d,x:d.x+(event.key==='ArrowRight'?step:event.key==='ArrowLeft'?-step:0),y:d.y+(event.key==='ArrowDown'?step:event.key==='ArrowUp'?-step:0)}));renderStage();renderProperties();surface.querySelector(`[data-scene-item="${CSS.escape(editor.selected)}"]`)?.focus({preventScroll:true});});
+ }
+ document.addEventListener('input',event=>{if(event.target.dataset.visualField)updateField(event.target);if(!editor)return;if(event.target.id==='visual-shade'){editor.draft.scene.shade=event.target.valueAsNumber;renderStage();}});
+ document.addEventListener('change',async event=>{
+  if(!editor)return;if(event.target.id==='visual-decision-layout'){editor.draft.scene.decisionLayout=event.target.value;setError();renderAll();}if(event.target.id==='visual-enabled'){editor.draft.scene.enabled=event.target.checked;renderStage();}if(event.target.id==='visual-video-fit'){editor.draft.scene.videoFit=event.target.value;$('.visual-poster').style.objectFit=event.target.value;}
+  if(event.target.id==='visual-file'){
+   const file=event.target.files?.[0];if(!file)return;if(file.size>5*1024*1024||!['image/jpeg','image/png','image/webp','image/gif'].includes(file.type)){setError('Use JPG, PNG, WebP ou GIF de até 5 MB.');return;}
+   const current=editor,target=selection().data;editor.uploading=true;setError('Enviando arquivo…');try{const media=await deps.upload(file);if(editor!==current)return;target.src=media.src;setError();renderAll();}catch(error){if(editor===current)setError(error.message);}finally{if(editor===current)editor.uploading=false;}
+  }
+ });
+ document.addEventListener('click',async event=>{
+  const button=event.target.closest('[data-visual-action]');if(!button||!editor)return;const action=button.dataset.visualAction,n=editor.draft;
+  if(action==='select'){editor.selected=button.dataset.visualId;renderAll();}
+  if(action==='upload')$('#visual-file').click();
+  if(action==='add-choice'){if(n.choices.length>=4)return;const choice={id:crypto.randomUUID(),label:'Opção '+(n.choices.length+1),target:null};n.choices.push(choice);n.choices.forEach((c,i)=>{c.visual={...visualStyle(c.visual,defaultChoiceBox(i,n.choices.length)),...defaultChoiceBox(i,n.choices.length)};});editor.selected=choice.id;renderAll();}
+  if(action==='add-image'){if(n.scene.images.length>=8){setError('Use até 8 imagens livres nesta etapa.');return;}const image={id:crypto.randomUUID(),label:'Imagem livre',...visualStyle({}, {x:25,y:12,width:50,height:28}),showWhen:'always'};n.scene.images.push(image);editor.selected=image.id;renderAll();}
+  if(action==='remove'){const s=selection();if(s.type==='choice'){if(n.choices.length===1){setError('Mantenha pelo menos uma opção de resposta.');return;}n.choices=n.choices.filter(c=>c.id!==editor.selected);}else n.scene.images=n.scene.images.filter(i=>i.id!==editor.selected);editor.selected='prompt';renderAll();}
+  if(action==='grid'||action==='list'){if(decisionLayoutMode(n)==='bottom')n.scene.choiceLayout=action;else{if(n.kind==='offer')return;n.choices.forEach((c,i)=>Object.assign(c.visual,defaultChoiceBox(i,n.choices.length,action)));}renderAll();}
+  if(action==='save'){
+   if(editor.uploading){setError('Aguarde o arquivo terminar de enviar.');return;}const issues=validateVisualNode(n);if(issues.length){setError(issues[0].message);return;}button.disabled=true;try{await deps.commit(n);deps.closeModal();deps.toast('Elementos da etapa salvos.');}catch(error){setError(error.message);button.disabled=false;}
+  }
+ });
+ document.addEventListener('error',event=>{if(event.target instanceof HTMLImageElement&&event.target.classList.contains('scene-image'))event.target.closest('.scene-image-wrap')?.classList.add('image-error');},true);
+ return {open};
+}

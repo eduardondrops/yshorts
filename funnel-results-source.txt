@@ -1,0 +1,16 @@
+export function summarizeFunnelResults(funnel,items=[]){
+ const owned=items.filter(x=>x.funnel_id===funnel.id&&Number.isSafeInteger(x.count)&&x.count>=0),sum=(type,id)=>owned.filter(x=>x.type===type&&(id===undefined||x.step_id===id)).reduce((n,x)=>n+x.count,0);
+ return {started:sum('session_started'),choices:sum('choice_selected'),checkouts:sum('checkout_attempt'),steps:funnel.graph.nodes.map(n=>({id:n.id,title:n.title,plays:sum('video_started',n.id),choices:sum('choice_selected',n.id)}))};
+}
+export function createFunnelResults({api,escape:esc,icon,button}){
+ let request=0;
+ function content(funnel,summary){const cards=[['Conversas iniciadas',summary?.started,'play'],['Respostas selecionadas',summary?.choices,'branch'],['Tentativas de checkout',summary?.checkouts,'external']];return `<div class="stats">${cards.map(([name,count,type])=>`<div class="stat">${icon(type)}<span>${name}</span><strong>${count===undefined?'—':count}</strong><small>Visitantes do funil publicado</small></div>`).join('')}</div><div class="table-wrap"><table><thead><tr><th>Etapa</th><th>Reproduções</th><th>Respostas</th></tr></thead><tbody>${(summary?.steps||funnel.graph.nodes.map(n=>({title:n.title}))).map(n=>`<tr><td>${esc(n.title)}</td><td>${n.plays===undefined?'—':n.plays}</td><td>${n.choices===undefined?'—':n.choices}</td></tr>`).join('')||'<tr><td colspan="3">O rascunho atual ainda não tem etapas. Os totais incluem as versões publicadas.</td></tr>'}</tbody></table></div>`;}
+ async function load(root,funnel){
+  const token=++request;root.dataset.request=String(token);root.querySelector('[data-results-status]').textContent='Carregando resultados…';const refresh=root.querySelector('[data-action="refresh-funnel-results"]');refresh.disabled=true;
+  try{const r=await api('/api/admin/metrics?funnelId='+encodeURIComponent(funnel.id));if(!root.isConnected||root.dataset.request!==String(token))return;root.querySelector('[data-results-content]').innerHTML=content(funnel,summarizeFunnelResults(funnel,r.items));root.querySelector('[data-results-status]').textContent='Resultados atualizados. Compras confirmadas dependem da integração com o checkout.';}
+  catch(e){if(root.isConnected&&root.dataset.request===String(token))root.querySelector('[data-results-status]').textContent=e.message;}
+  finally{if(root.isConnected&&root.dataset.request===String(token))refresh.disabled=false;}
+ }
+ function mount(root,funnel){root.dataset.funnelId=funnel.id;root.innerHTML=`<div class="funnel-results-heading"><div><h2>Resultados de ${esc(funnel.name)}</h2><p>Interações dos visitantes deste funil.</p></div><div class="head-actions">${button('canvas-tab','Voltar ao canvas','','branch')}${button('refresh-funnel-results','Atualizar resultados','','undo')}</div></div><p class="notice" data-results-status role="status">Carregando resultados…</p><div data-results-content>${content(funnel)}</div>`;load(root,structuredClone(funnel));}
+ return {mount,load};
+}

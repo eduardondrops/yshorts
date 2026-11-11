@@ -1,0 +1,61 @@
+import {formatDuration} from './model.js';
+import {validateVideoFile,readVideoDuration} from './video-batch.js';
+
+export function stageVideoTarget(state,context){
+ const funnel=state.funnels.find(f=>f.id===context.funnelId),node=funnel?.graph.nodes.find(n=>n.id===context.nodeId);
+ if(!node)throw Error('Esta etapa não existe mais. Abra outra etapa para substituir o vídeo.');
+ if(node.mediaId!==context.mediaId)throw Error('O vídeo desta etapa mudou. Abra a substituição novamente.');
+ return node;
+}
+// Only the selected stage changes, including when several stages share a pending slot.
+export function replaceStageVideo(state,context,mediaId){
+ const node=stageVideoTarget(state,context),media=state.media.find(m=>m.id===mediaId);
+ if(!media||media.pending||media.kind==='image'||!media.src)throw Error('Escolha um vídeo disponível na sua biblioteca.');
+ if(node.mediaId===media.id)return false;
+ node.mediaId=media.id;return true;
+}
+
+export function createStageVideoReplacement(deps){
+ const esc=deps.escape;let current=null;
+ const active=s=>current===s&&s.dialog.isConnected;
+ function assertCurrent(s){if(!active(s)||!deps.isCurrent(s.context))throw Error('Seu espaço ou etapa mudou. Abra a substituição novamente.');}
+ function status(s,text,error=false){if(!active(s))return;const el=s.dialog.querySelector('[data-replace-status]');el.textContent=text;el.classList.toggle('is-error',error);}
+ function busy(s,value){s.busy=value;if(!active(s))return;for(const button of s.dialog.querySelectorAll('[data-replace-use],[data-replace-upload]'))button.disabled=value||button.dataset.current==='true'||button.hasAttribute('data-storage-disabled');s.dialog.querySelector('[data-replace-search]').disabled=value;}
+ function draw(s){
+  if(!active(s))return;const filter=s.dialog.querySelector('[data-replace-search]').value.trim().toLocaleLowerCase('pt-BR'),videos=deps.videos().filter(m=>!m.pending&&m.kind!=='image'&&m.src&&(!filter||m.name.toLocaleLowerCase('pt-BR').includes(filter)));
+  s.dialog.querySelector('[data-replace-list]').innerHTML=videos.length?videos.map(m=>`<button type="button" class="media-select-card" data-replace-use="${esc(m.id)}" data-current="${m.id===s.context.mediaId}" aria-label="${esc((m.id===s.context.mediaId?'Vídeo atual: ':'Usar vídeo: ')+m.name)}"><img data-video-cover="${esc(m.id)}" src="${esc(deps.coverFor(m))}" alt=""><span>${esc(m.name)}${m.id===s.context.mediaId?' · Atual':''}<small>${formatDuration(m.duration)}</small></span></button>`).join(''):'<p class="stage-replace-empty">Nenhum vídeo encontrado. Envie um novo arquivo ou ajuste a busca.</p>';
+  busy(s,s.busy);
+ }
+ async function finish(s,mediaId){
+  assertCurrent(s);await deps.commit(s.context,mediaId);
+  if(active(s)){deps.closeModal();deps.refresh();}deps.toast('Vídeo de fundo substituído. Textos, botões e conexões preservados.');
+ }
+ async function use(s,mediaId){if(s.busy)return;busy(s,true);status(s,'Salvando o vídeo desta etapa…');try{await finish(s,mediaId);}catch(error){status(s,error.message,true);busy(s,false);}}
+ async function upload(s,file){
+  if(s.busy||!file)return;busy(s,true);status(s,'Conferindo o vídeo…');
+  try{
+   validateVideoFile(file);assertCurrent(s);await deps.before(s.context);assertCurrent(s);
+   const duration=await (deps.duration||readVideoDuration)(file);
+   if(!Number.isFinite(duration)||duration<=0||duration>120)throw Error('Use um MP4 de até 2 minutos.');
+   assertCurrent(s);status(s,'Enviando o novo vídeo…');
+   const asset=await deps.upload(file,duration,s.context,progress=>status(s,'Enviando o novo vídeo… '+Math.round(progress*100)+'%'));
+   if(!active(s)||!deps.isCurrent(s.context)){deps.toast('Arquivo enviado à biblioteca original. Abra a etapa para escolhê-lo.');return;}
+   draw(s);status(s,'Salvando o vídeo desta etapa…');await finish(s,asset.id);
+  }catch(error){status(s,error.message,true);draw(s);busy(s,false);}
+ }
+ function open(nodeId){
+  const context=deps.context(nodeId);if(!context)return;
+  const s={context,busy:false,dialog:null};
+  s.dialog=deps.modal('Substituir vídeo da etapa',`<div class="stage-replace-heading"><strong>${esc(context.title)}</strong><p>Troque só o vídeo de fundo. Textos, botões, imagens, conexões e configurações desta etapa são mantidos.</p></div><div class="stage-replace-upload"><button type="button" class="btn primary" data-replace-upload ${deps.ready()?'':'disabled data-storage-disabled'}>${deps.icon('upload')} Enviar novo vídeo</button><span>MP4 · até 50 MB e 2 minutos</span></div><p class="stage-replace-publish-note">O vídeo anterior continua na biblioteca. Para atualizar o link público, publique uma nova versão.</p><div class="stage-replace-status" data-replace-status role="status" aria-live="polite"></div><label class="field"><span>Escolher da biblioteca</span><input type="search" data-replace-search placeholder="Buscar vídeo pelo nome" aria-label="Buscar vídeo para substituir"></label><div class="media-select-grid stage-replace-list" data-replace-list></div><div class="modal-actions"><button type="button" class="btn" data-replace-cancel>Cancelar</button></div>`,'stage-replace-modal');
+  const input=document.createElement('input');input.type='file';input.accept='video/mp4,.mp4';input.hidden=true;input.setAttribute('aria-label','Arquivo do novo vídeo');s.dialog.append(input);input.onchange=()=>{const file=input.files?.[0];input.value='';upload(s,file);};
+  current=s;s.dialog.addEventListener('close',()=>{if(current===s)current=null;});draw(s);
+  s.dialog.addEventListener('input',event=>{if(event.target.hasAttribute('data-replace-search'))draw(s);});
+  s.dialog.addEventListener('click',event=>{
+   const button=event.target.closest('button');if(!button)return;
+   if(button.hasAttribute('data-replace-cancel'))deps.closeModal();
+   if(button.hasAttribute('data-replace-use'))use(s,button.dataset.replaceUse);
+   if(button.hasAttribute('data-replace-upload')&&!s.busy)input.click();
+  });
+ }
+ return {open};
+}

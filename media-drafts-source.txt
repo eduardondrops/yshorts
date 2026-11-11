@@ -1,0 +1,18 @@
+import {builtinMedia} from './model.js';
+export function hideExamples(state,ids){
+ const selected=state.media.filter(m=>ids.includes(m.id)&&!m.pending),demo=new Set(builtinMedia.map(m=>m.id)),hidden=new Set([...(state.hiddenDemoIds||[]),...selected.filter(m=>demo.has(m.id)).map(m=>m.id)]);
+ state.hiddenMediaIds=[...new Set([...(state.hiddenMediaIds||[]),...selected.filter(m=>!demo.has(m.id)).map(m=>m.id)])];
+ state.hiddenDemoIds=[...hidden];state.pendingMedia||=[];
+ for(const m of selected)if(state.funnels.some(f=>f.graph.nodes.some(n=>n.mediaId===m.id))&&!state.pendingMedia.some(p=>p.id===m.id))state.pendingMedia.push({id:m.id,name:'Substituir '+m.name,kind:'video',src:'/media/'+m.id,duration:0,pending:true,pendingSource:{pending:true},demo:false,cloud:false});
+ state.media=state.media.filter(m=>!selected.some(d=>d.id===m.id));for(const m of state.pendingMedia)if(selected.some(d=>d.id===m.id))state.media.push(m);
+ return selected.length;
+}
+export function restoreExamples(state){const ids=new Set(builtinMedia.map(m=>m.id));state.hiddenDemoIds=[];state.pendingMedia=(state.pendingMedia||[]).filter(m=>!ids.has(m.id));state.media=[...structuredClone(builtinMedia),...state.media.filter(m=>!ids.has(m.id))];}
+export function restoreRemovedMedia(state){const hidden=new Set(state.hiddenMediaIds||[]);state.hiddenMediaIds=[];state.pendingMedia=(state.pendingMedia||[]).filter(m=>!hidden.has(m.id));state.media=state.media.filter(m=>!m.pending||!hidden.has(m.id));}
+export function resolvePendingMedia(state,id,asset){
+ let stages=0;const old='/media/'+id,newSource=asset.src;
+ for(const f of state.funnels)for(const n of f.graph.nodes){if(n.mediaId===id){n.mediaId=asset.id;stages++;}for(const c of n.choices||[])if(c.visual?.src===old)c.visual.src=newSource;for(const image of n.scene?.images||[])if(image.src===old)image.src=newSource;if(n.scene?.cta?.src===old)n.scene.cta.src=newSource;}
+ for(const p of state.products)if(p.image===old)p.image=newSource;
+ state.pendingMedia=(state.pendingMedia||[]).filter(m=>m.id!==id);state.media=state.media.filter(m=>m.id!==id);if(asset.kind!=='image'&&!state.media.some(m=>m.id===asset.id))state.media.push(asset);
+ return stages;
+}
