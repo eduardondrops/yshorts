@@ -7,7 +7,7 @@ export async function resolve(specifier,context,next){
 export async function load(url,context,next){
  if(/\.(txt|html|css|svg|json)$/.test(new URL(url).pathname)){
   const source=await readFile(new URL(url),'utf8');
-  return {format:'module',source:`export default ${JSON.stringify(url.endsWith('.json')?JSON.parse(source):source)};`,shortCircuit:true};
+  return {format:'module',source:`export default ${JSON.stringify(source)};`,shortCircuit:true};
  }
  return next(url,context);
 }

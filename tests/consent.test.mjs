@@ -27,12 +27,12 @@ test('expurgo usa somente validade e migrations são idempotentes',async()=>{let
 test('navegador: legado ignorado, armazenamento bloqueado, tags só após registro e revogação entre abas',async()=>{
  const {mountConsent}=await import('../consent.js');
  const saved=Object.fromEntries(['window','document','location','localStorage','BroadcastChannel','fetch','setInterval','setTimeout','clearTimeout'].map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)]));
- const listeners={},scripts=[],commands=[],channels=[];let root,mode='unknown',fail=false;
+ const listeners={},scripts=[],commands=[],channels=[];let root,mode='unknown',fail=false,banners=0,cookieWrites=0;
  try{
   globalThis.window={addEventListener(n,fn){listeners[n]=fn;}};
   globalThis.location={pathname:'/f/quiz'};
   globalThis.localStorage={get length(){throw Error('bloqueado');},getItem(){return 'yes';},setItem(){throw Error('bloqueado');}};
-  globalThis.document={cookie:'',head:{append(s){scripts.push(s);}},body:{append(s){root=s;}},createElement(tag){if(tag==='script')return {};const elements={'[name="analytics"]':{checked:false},'[name="marketing"]':{checked:false},'[data-privacy]':{},'[role="status"]':{textContent:''}};return {innerHTML:'',setAttribute(){},querySelector(s){return elements[s];},addEventListener(n,fn){this.click=fn;},remove(){this.removed=true;}};}};
+  globalThis.document={get cookie(){return '';},set cookie(value){cookieWrites++;},head:{append(s){scripts.push(s);}},body:{append(s){root=s;banners++;}},createElement(tag){if(tag==='script')return {};const elements={'[name="analytics"]':{checked:false},'[name="marketing"]':{checked:false},'[data-privacy]':{},'[role="status"]':{textContent:''}};return {innerHTML:'',setAttribute(){},querySelector(s){return elements[s];},addEventListener(n,fn){this.click=fn;},remove(){this.removed=true;}};}};
   globalThis.BroadcastChannel=class{constructor(){channels.push(this);}postMessage(message){commands.push(message);}};
   globalThis.setInterval=()=>0;globalThis.setTimeout=()=>0;globalThis.clearTimeout=()=>{};
   globalThis.fetch=async(url,options)=>{if(fail)throw Error('offline');if(options.method==='POST'){const body=JSON.parse(options.body);mode=body.action==='accept'?'accepted':'rejected';}return Response.json({...empty,state:mode,expiresAt:Date.now()/1000+100,categories:{necessary:true,analytics:mode==='accepted',marketing:mode==='accepted'}});};
@@ -41,8 +41,22 @@ test('navegador: legado ignorado, armazenamento bloqueado, tags só após regist
   fail=true;await root.click({target:{dataset:{choice:'accept'}}});assert.equal(c.canTrack('meta'),false);assert.equal(scripts.length,0);assert.match(root.querySelector('[role="status"]').textContent,/vídeo e a compra estão disponíveis/);
   fail=false;await root.click({target:{dataset:{choice:'accept'}}});assert.equal(c.canTrack('meta'),true);assert.equal(scripts.length,1);assert.equal(scripts[0].src,'https://connect.facebook.net/en_US/fbevents.js');assert.ok(window.fbq.queue.some(a=>a[0]==='consent'&&a[1]==='grant'));
   window.fbq.callMethod=(...args)=>commands.push(args);
+  const settle=()=>new Promise(resolve=>setImmediate(resolve));
+  const stableBanners=banners,stableCookies=cookieWrites,stableCommands=commands.length;
+  for(let i=0;i<3;i++){listeners.focus();await settle();channels[0].onmessage({data:'changed'});await settle();}
+  assert.equal(banners,stableBanners);assert.equal(cookieWrites,stableCookies);assert.equal(commands.length,stableCommands);assert.equal(c.canTrack('meta'),true);
+  fail=true;listeners.focus();await settle();assert.equal(c.canTrack('meta'),false);assert.equal(banners,stableBanners+1);
+  const offlineCookies=cookieWrites,offlineCommands=commands.length;
+  for(let i=0;i<3;i++){listeners.focus();await settle();}
+  assert.equal(banners,stableBanners+1);assert.equal(cookieWrites,offlineCookies);assert.equal(commands.length,offlineCommands);
+  fail=false;listeners.focus();await settle();assert.equal(c.canTrack('meta'),true);
   channels[0].onmessage({data:'block'});assert.equal(c.canTrack('meta'),false);assert.ok(commands.some(a=>a[0]==='consent'&&a[1]==='revoke'));assert.equal(window.fbq.queue.length,0);
   await root.click({target:{dataset:{choice:'reject'}}});assert.equal(c.canTrack('meta'),false);assert.equal(c.data.state,'rejected');
+  channels[0].onmessage({data:'changed'});await settle();
+  const rejectedBanners=banners,rejectedCookies=cookieWrites,rejectedCommands=commands.length;
+  for(let i=0;i<3;i++){listeners.focus();await settle();}
+  fail=true;listeners.focus();await settle();
+  assert.equal(c.data.state,'rejected');assert.equal(banners,rejectedBanners);assert.equal(cookieWrites,rejectedCookies);assert.equal(commands.length,rejectedCommands);
  }finally{for(const [key,descriptor] of Object.entries(saved)){if(descriptor)Object.defineProperty(globalThis,key,descriptor);else delete globalThis[key];}}
 });
 
@@ -62,4 +76,33 @@ test('migrations compatíveis com schema real, executáveis duas vezes e constra
 test('public_routes resolve publicação de conta pelo ID composto e recusa vínculo desativado',async()=>{
  const {resolvePublicRoute}=await import('../public-pages.js');let enabled=1;const queries=[];const db={prepare(sql){return {args:[],bind(...a){this.args=a;return this;},async all(){return {results:[{hostname:'custom.test',base_path:'/quiz',workspace_id:'conta',publication_id:'conta:quiz',enabled}]};},async first(){queries.push(this.args);return {workspace_id:'conta',enabled:1,snapshot:JSON.stringify({id:'quiz'})};}};}};
  const r=await resolvePublicRoute('custom.test','/quiz/privacidade',{db});assert.equal(r.workspaceId,'conta');assert.equal(r.type,'document');assert.deepEqual(queries[0],['conta:quiz','conta']);enabled=0;assert.equal(await resolvePublicRoute('custom.test','/quiz',{db}),null);
+});
+
+for(const state of ['accepted','rejected','customized'])test('refresh de rotina preserva '+state+' durante GET e não notifica escolha idêntica',async()=>{
+ let finish;const changes=[];const next={...empty,state,expiresAt:200,categories:{necessary:true,analytics:state==='accepted',marketing:state==='accepted'}};
+ const c=createConsent({path:'/f/quiz',clock:()=>100,onChange:d=>changes.push(d),request:()=>new Promise(resolve=>{finish=resolve;})});
+ let p=c.refresh();finish(next);await p;assert.equal(changes.length,1);
+ p=c.refresh();assert.equal(c.data.state,state);assert.equal(c.canTrack('meta'),state==='accepted');assert.equal(changes.length,1);
+ finish(structuredClone(next));await p;assert.equal(changes.length,1);assert.equal(c.data.state,state);
+});
+test('refresh bloqueia resposta desconhecida ou expirada e apresenta novas versões',async()=>{
+ for(const response of [{...empty},{...empty,state:'accepted',expiresAt:99},{...empty,documentSetId:'novos-docs'}]){
+ let next={...empty,state:'accepted',expiresAt:200,categories:{necessary:true,analytics:true,marketing:true}};const changes=[];
+ const c=createConsent({path:'/f/quiz',clock:()=>100,onChange:d=>changes.push(d),request:async()=>next});await c.refresh();next=response;await c.refresh();assert.equal(c.canTrack('meta'),false);assert.equal(c.data.state,'unknown');assert.equal(changes.length,2);assert.equal(c.data.documentSetId,response.documentSetId);
+ }
+});
+for(const state of ['unknown','rejected','accepted','customized'])test('falha de rede repetida no refresh: '+state,async()=>{
+ let fail=false;const changes=[],next={...empty,state,expiresAt:200,categories:{necessary:true,analytics:state==='accepted',marketing:state==='accepted'}};
+ const c=createConsent({path:'/f/quiz',clock:()=>100,onChange:d=>changes.push(d),request:async()=>{if(fail)throw Error('offline');return next;}});
+ await c.refresh();fail=true;for(let i=0;i<4;i++)await c.refresh();assert.equal(c.canTrack('meta'),false);assert.equal(changes.length,state==='accepted'?2:1);assert.equal(c.data.state,state==='accepted'?'unknown':state);
+});
+test('refresh concorrente e resposta de escolha antiga não desfazem bloqueio explícito',async()=>{
+ const requests=[],c=createConsent({path:'/f/quiz',request:()=>new Promise(resolve=>requests.push(resolve))});const accepted={...empty,state:'accepted',expiresAt:Date.now()/1000+100,categories:{necessary:true,analytics:true,marketing:true}};
+ const old=c.refresh(),latest=c.refresh();requests[1](empty);await latest;requests[0](accepted);await old;assert.equal(c.canTrack('meta'),false);
+ const saving=c.choose('accept',{});c.block();requests[2](accepted);assert.equal(await saving,false);assert.equal(c.canTrack('meta'),false);
+});
+
+test('falha de refresh também bloqueia personalização que autoriza apenas estatísticas',async()=>{
+ let fail=false;const c=createConsent({path:'/f/quiz',clock:()=>100,request:async()=>{if(fail)throw Error('offline');return {...empty,state:'customized',expiresAt:200,categories:{necessary:true,analytics:true,marketing:false}};}});
+ await c.refresh();assert.equal(c.canTrack('analytics'),true);fail=true;await c.refresh();assert.equal(c.canTrack('analytics'),false);assert.equal(c.data.state,'unknown');
 });

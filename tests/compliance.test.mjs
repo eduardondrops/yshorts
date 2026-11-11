@@ -71,3 +71,26 @@ test('nova publicação sem revisão ou com perfil alterado retorna 422 sem escr
  const ctx=await ready();change(ctx);const {env,writes}=dbMock(ctx);const response=await publish(req('/api/admin/publish',{funnelId:'funil',revision:1}),env);assert.equal(response.status,422);assert.ok((await response.json()).issues.some(i=>i.code==='LEGAL_REVIEW'));assert.equal(writes.length,0);
  }
 });
+
+test('lote real de publish reverte workspace, snapshot, documentos e mídias em falha tardia ou revisão concorrente',async()=>{
+ const {DatabaseSync}=await import('node:sqlite');const {readFile}=await import('node:fs/promises');
+ for(const workspaceId of ['main','conta-a'])for(const failure of ['rota','revisao']){
+  const ctx=await ready();ctx.state.domains=[{hostname:'marca.test',path:'/',funnelId:'funil',enabled:true}];
+  const {env,writes}=dbMock(ctx);env.workspaceId=workspaceId;
+  assert.equal((await publish(req('/api/admin/publish',{funnelId:'funil',revision:1}),env)).status,200);
+  const db=new DatabaseSync(':memory:');
+  try{
+   const ddl=await readFile(new URL('../docs/d1-schema-producao-2026-11-11.sql',import.meta.url),'utf8');db.exec(ddl.replace(/CREATE TRIGGER[\s\S]*?^END;/gm,''));
+   for(const name of ['0001_compliance_documents','0002_consent_receipts','0003_public_routes'])db.exec(await readFile(new URL('../migrations/'+name+'.sql',import.meta.url),'utf8'));
+   const table=workspaceId==='main'?'workspace':'account_workspaces',revision=failure==='revisao'?2:1;
+   db.prepare('INSERT INTO '+table+'(id,revision,data) VALUES(?,?,?)').run(workspaceId,revision,JSON.stringify(ctx.state));
+   if(failure==='rota')db.exec("INSERT INTO public_routes VALUES('marca.test','/','outro','outro:quiz',1)");
+   db.exec('BEGIN');
+   assert.throws(()=>{for(const q of writes)db.prepare(q.sql).run(...q.args);},failure==='rota'?/UNIQUE/:/CHECK/);
+   db.exec('ROLLBACK');
+   assert.equal(db.prepare('SELECT revision FROM '+table+' WHERE id=?').get(workspaceId).revision,revision);
+   for(const table of ['publications','publication_document_sets'])assert.equal(db.prepare('SELECT count(*) AS n FROM '+table).get().n,0);
+   assert.equal(db.prepare('SELECT count(*) AS n FROM public_routes').get().n,failure==='rota'?1:0);
+  }finally{db.close();}
+ }
+});

@@ -523,7 +523,7 @@ async function reviewDocuments(){
  const f=funnel(),documents=await buildPublicationDocuments(state,f),check=validatePublication({state,funnel:f,media:state.media,documents});
  const blocked=check.issues.some(i=>i.scope==='advertiser'||i.code==='LEGAL_DOCUMENTS'||i.code==='REFUND_INSTRUCTIONS'||i.code.startsWith('PUBLIC_'));
  documentReviewContext={funnelId:f.id,documentHash:documents.documentHash};
- modal('Revisão dos documentos',`<p>Prévia textual preparatória. As rotas públicas e a persistência dos documentos serão implementadas na fase de documentos. Confira responsável, oferta e políticas.</p>${['privacy','terms','refund'].map(k=>`<pre class="legal-preview">${esc(documents[k])}</pre>`).join('')}<p>Hash do conjunto: <code>${esc(documents.documentHash)}</code></p>${blocked?'<p>Preencha os dados reais e resolva os placeholders antes de registrar a revisão.</p>':btn('confirm-legal-review','Li e revisei este conjunto','primary')}`);
+ modal('Revisão dos documentos',`<p>Confira responsável, oferta e políticas. A publicação salva este conjunto e disponibiliza os documentos nas rotas públicas.</p>${['privacy','terms','refund'].map(k=>`<pre class="legal-preview">${esc(documents[k])}</pre>`).join('')}<p>Hash do conjunto: <code>${esc(documents.documentHash)}</code></p>${blocked?'<p>Preencha os dados reais e resolva os placeholders antes de registrar a revisão.</p>':btn('confirm-legal-review','Li e revisei este conjunto','primary')}`);
 }
 document.addEventListener('change',e=>{const key=e.target.dataset.inherit;if(!key)return;const input=e.target.closest('.identity-field').querySelector('[name]');input.disabled=e.target.checked;if(e.target.checked)input.value='';});
 document.addEventListener('submit',async e=>{

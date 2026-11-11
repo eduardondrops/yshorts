@@ -145,3 +145,37 @@ Pendências finais e riscos:
 - Aplicar as três migrations e enviar todos os módulos apenas por operação autorizada futura; revisar documentos e republicar ambos os funis manualmente. A revisão legal permanece pendente de propósito mesmo após preencher os dados.
 - Homologação em navegador/mobile real, rede do Pixel, reprodução, UTMs, tempo até primeiro quadro, domínios e retenção continuam necessárias. Nenhum desses testes operacionais foi realizado nesta fase.
 - SQL contém dados públicos da empresa; guardar backup, plano e arquivo gerado em local restrito. Revisão concorrente produz zero linhas atualizadas; requer novo backup/plano, não remoção da condição.
+
+## Revisão final
+
+Fase 6 realizada localmente em 11/11/2026. Revisado o diff de `976284b..HEAD`, incluindo Worker, painel/player, checkout, modelos, importação/exportação, documentos, rotas, migrations, scripts e assets. Nenhum comando de rede, deploy, acesso à API Cloudflare, alteração de produção, push ou commit foi executado.
+
+Correções:
+
+- `consent.js` e `consent-source.txt`: refresh de rotina preserva o estado durante o GET; respostas equivalentes não notificam novamente a interface nem o adaptador Meta. Recusa válida permanece sem banner. Resposta desconhecida/expirada bloqueia; mudanças efetivas atualizam o estado e as versões. Bloqueio explícito e mensagens `block` invalidam imediatamente respostas em voo.
+- Falha de refresh preserva escolhas que já negam todas as tags. Quando havia permissão de marketing ou estatísticas, bloqueia as categorias opcionais e apresenta o banner uma vez; falhas subsequentes não recriam o banner nem repetem limpeza de cookies/revoke. O adaptador Meta só executa grant/revoke e limpeza na mudança efetiva de permissão. Retentativas de revogação continuam disponíveis.
+- Uma resposta antiga de POST já invalidada por bloqueio não é reportada como escolha salva, evitando anunciar sucesso e fechar o banner com estado obsoleto.
+- `app-source.txt`: removida a mensagem desatualizada que dizia que rotas e persistência documental ainda seriam implementadas. A prévia descreve o funcionamento atual da publicação.
+- `tests/text-hooks.mjs`: o loader agora trata também `funnel-schema.json` como texto, conforme a regra Text documentada para o Worker. Novo teste verifica o JSON servido pela rota; o loader anterior transformava esse asset em objeto e mascarava a fidelidade da simulação.
+
+Evidências da revisão:
+
+- Testes de navegador simulado exercitam focus/sincronização repetidos após aceite e recusa, falha de rede repetida, recuperação e bloqueio entre abas. Contam banners, escritas de cookies e comandos do Pixel, além de conferir o bloqueio de eventos.
+- Testes adicionais cobrem refresh concorrente, respostas em voo, expiração, documentos alterados, personalização sem permissões e personalização somente estatística.
+- SQLite local executa os statements reais produzidos por `publish()`: colisão tardia de rota e revisão concorrente revertem o lote inteiro, tanto em main quanto em conta. Workspace, publicação e documentos permanecem intactos; mídia não é tornada pública após a falha. A garantia em produção depende da transação de `DB.batch` e das constraints do schema fornecido.
+- Resolução de rotas testada em SQLite com três workspaces e o mesmo ID local de funil; vínculo com publicação de outro workspace retorna ausência. Consultas públicas usam host/caminho e escopo de workspace, sem confiar em workspace informado pelo visitante.
+- Conferidos escaping de HTML, protocolos de links, placeholders bloqueantes, imports/rotas dos módulos novos no Worker e igualdade de todos os pares gerados. Verificação de ausência de divulgação proibida ampliada para os módulos públicos e o painel. Mantidos controles do player, proporção 9:16, “Iniciar com som”, decisões, cinco UTMs, query/fragmento e `ys_sid` já existente no checkout; o código original não gerava `ys_sid` novo.
+
+Validação local final:
+
+- `npm test`: 5 arquivos passaram, 0 falharam.
+- `node --import ./tests/loader.mjs --test --test-isolation=none "tests/**/*.test.mjs"`: **98 testes passaram, 0 falharam**. Execução complementar apresenta a contagem individual, pois o modo isolado deste ambiente reporta arquivos.
+- `node scripts/check.mjs`: `node --check` em todos os `.js`/`.mjs` e igualdade dos seis pares passaram. Sintaxe dos módulos `*-source.txt` também verificada com `node --input-type=module --check`. `git diff --check` passou.
+
+Riscos remanescentes e homologação manual:
+
+- Dados reais de razão social, CNPJ, endereço, e-mail, WhatsApp e identificação da plataforma continuam pendentes. Checkouts reais, canais de reembolso, logos na biblioteca e revisão editorial/documental também precisam de conclusão. Placeholders dos modelos/configurações continuam intencionais e bloqueiam publicação; nenhum dado de empresa foi inventado.
+- As três migrations ainda exigem aplicação futura autorizada antes da operação; não houve republicação. Alterações de vínculos de domínio já publicados exigem republicação para atualizar `public_routes`. Conferir domínio raiz/subcaminho, desativação, colisões e rollback no ambiente de homologação.
+- Homologar Safari iOS, Chrome Android e navegadores internos dos anúncios: primeiro toque com som, pré-carregamento, decisões, retorno/reinício, proporção 9:16, telas estreitas, orientação, teclado, safe areas, posição do banner e acesso ao checkout com UTMs/`ys_sid`. Medir tempo até vídeo pronto e primeiro quadro com os mesmos vídeos e condições.
+- Com ferramentas de rede do navegador, confirmar ausência de chamadas opcionais antes do aceite/após recusa, grant e somente eventos futuros após aceite, revoke e interrupção após revogar, expiração, perda/retorno da rede e sincronização entre abas. Bibliotecas remotas não foram carregadas nesta revisão.
+- Revogação offline bloqueia a página e abas alcançadas, mas depende de retentativa para persistir no servidor. Não consegue desfazer chamadas já enviadas. Cookies bloqueados podem impedir persistência após recarga. Revisão jurídica/editorial das alegações e políticas, retenção e identificação final permanecem manuais.
