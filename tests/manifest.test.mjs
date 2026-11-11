@@ -23,6 +23,7 @@ test('migração local bloqueia pendências e é idempotente com revisão condic
  await assert.rejects(planMigration(w,c),/Pendências/);
  const p=await planMigration(w,c,{allowPending:true});assert.equal(p.pending,true);assert.match(p.sql,/WHERE id='main' AND revision=12/);assert.ok(!p.sql.includes('UPDATE publications'));
  assert.deepEqual(p.state.funnels.map(f=>[f.name,f.slug,f.published]),w.state.funnels.map(f=>[f.name,f.slug,f.published]));
+ for(const patch of c.funnels)assert.equal(p.state.funnels.find(f=>f.id===patch.id).compliance.refund.requestInstructions,patch.compliance.refund.requestInstructions);
  const second=await planMigration({...w,state:p.state},c,{allowPending:true});assert.equal(second.changed,false);
  const wrong=structuredClone(w);wrong.state.funnels[0].slug='outro';await assert.rejects(planMigration(wrong,c,{allowPending:true}),/slug/);
 });

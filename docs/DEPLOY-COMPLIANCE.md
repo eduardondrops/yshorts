@@ -1,6 +1,6 @@
 # Deploy do compliance — operação manual
 
-Este roteiro não foi executado. Os comandos remotos abaixo são instruções para o operador autorizado. Não colocar campanhas em operação enquanto houver pendências. Dados da empresa e da plataforma precisam ser reais; não copiar os exemplos fictícios do manifesto.
+Este roteiro não foi executado. Os comandos remotos abaixo são instruções para o operador autorizado. Resolver erros bloqueantes antes de publicar e preencher a identificação do vendedor antes de escalar anúncios. Dados da empresa e da plataforma precisam ser reais; não copiar os exemplos fictícios do manifesto.
 
 ## Preparação e backup
 
@@ -121,7 +121,7 @@ node scripts/migrate-compliance-funnels.mjs --workspace-json=backup-main.json --
 node scripts/migrate-compliance-funnels.mjs --workspace-json=backup-main.json --allow-pending --emit-sql=compliance-main-review.sql
 ```
 
-3. Preencher razão social, CNPJ, endereço, e-mail e WhatsApp reais conferidos com o checkout. Cadastrar logos, preencher cinco checkouts e instruções de reembolso. Não inventar dados. O config inicial mantém tudo que está desconhecido como pendência. O script copia as políticas e aplica apenas rascunhos; não registra revisão documental. Por isso o checklist completo ainda exige revisão mesmo com dados preenchidos. `--allow-pending` permite gerar SQL de rascunho, nunca uma publicação.
+3. Manter razão social, CNPJ, endereço, e-mail e WhatsApp vazios até receber os dados reais conferidos com o checkout, conforme a decisão temporária abaixo. Cadastrar logos e conferir os cinco checkouts e as instruções de reembolso já configuradas. Não inventar dados. A ausência de identificação gera warnings; placeholders preenchidos continuam bloqueando. O script copia as políticas e aplica apenas rascunhos; não registra revisão documental. Por isso o checklist completo ainda exige revisão mesmo com dados preenchidos. `--allow-pending` permite gerar SQL de rascunho, nunca uma publicação.
 4. Revisar o diff e o SQL integralmente, conferir revisão atual e preservar backup. O UPDATE exige `id='main' AND revision=<esperada>` e incrementa a revisão. Aplicar manualmente apenas o arquivo revisado:
 
 ```sh
@@ -129,7 +129,7 @@ wrangler d1 execute yshorts-production --remote --file=compliance-main-review.sq
 ```
 
 Conferir `linhas_atualizadas=1`; se zero, não remover a condição: obter novo backup e regenerar o plano. Não reexecutar cegamente o SQL antigo. O script é idempotente sobre o estado já alterado, e o SQL antigo não corresponde à revisão nova.
-5. No painel, abrir cada funil, conferir identidade, apresentação, políticas, mídias, ofertas, UTMs e Pixel. Revisar os documentos atuais e salvar o hash de revisão. Resolver todas as pendências do checklist. Republicar **cada funil manualmente**. Conferir o novo documentSetId e versão. Publicações antigas permanecem como estavam até essa ação.
+5. No painel, abrir cada funil, conferir identidade, apresentação, políticas, mídias, ofertas, UTMs e Pixel. Revisar os documentos atuais e salvar o hash de revisão. Resolver todos os erros bloqueantes do checklist e revisar os warnings. Republicar **cada funil manualmente**. Conferir o novo documentSetId e versão. Publicações antigas permanecem como estavam até essa ação.
 
 ## Verificação pós-deploy
 
@@ -151,4 +151,8 @@ Se necessário reverter dados, comparar backup com o banco atual em manutenção
 
 - Funil `primeiros-90-dias-quiz-helena` → marca **Amor Gestacional** (domínio próprio `amorgestacional.site`, já registrado; a marca d'água do vídeo é da própria marca). Logos: `assets/brands/amor-gestacional*.{svg,png}`.
 - Funil `manual-cachorro-domestico-thor` → marca **Manual do Cachorro** (`manualdocachorro.site` ainda não registrado). Logos: `assets/brands/manual-do-cachorro*.{svg,png}`.
-- Nomes e slugs dos funis não são alterados pelo script. E-mail público continua pendente (`contato@<dominio>`) até confirmação.
+- Nomes e slugs dos funis não são alterados pelo script. Dados do vendedor permanecem vazios até confirmação.
+
+## Decisão temporária sobre identificação do vendedor
+
+Por decisão do dono, os funis podem ser publicados com dados do vendedor vazios, sem placeholders públicos. A ausência gera warnings; valores preenchidos inválidos ou placeholders continuam bloqueando. Preencher a identificação real antes de escalar anúncios (Decreto 7.962/2013). Marca, logo, apresentação, checkout, instruções de reembolso e revisão documental continuam obrigatórios. O template legal-3-2 altera o hash e exige nova revisão.

@@ -48,13 +48,19 @@ export function validatePublication({state,funnel,media=[],documents}){
  const required=(value,code,label,path)=>{if(detectPlaceholder(value))add(code,'Preencha '+label+' com dados reais.',path);};
  required(p.brandName,'BRAND_REQUIRED','a marca','advertiserProfile.brandName');
  if(detectPlaceholder(p.logo)||!resolveLogo(p.logo,media))add('LOGO_REQUIRED','Selecione uma logo disponível no workspace ou uma URL HTTPS de imagem própria.','advertiserProfile.logo');
- required(p.legalName,'LEGAL_NAME_REQUIRED',p.legalType==='PF'?'o nome completo':'a razão social','advertiserProfile.legalName');
- if(p.legalType==='PF'&&p.legalName.split(/\s+/).length<2)add('PF_FULL_NAME','Informe o nome completo do responsável.','advertiserProfile.legalName');
+ const missing=(field,path)=>warnings.push({code:'SELLER_'+field+'_MISSING',severity:'warning',scope:'advertiser',path,message:'A identificação do vendedor deve ser preenchida com dados reais antes de escalar anúncios (Decreto 7.962/2013).',action:'open-identity'});
+ if(!p.legalName)missing('LEGAL_NAME','advertiserProfile.legalName');
+ else {required(p.legalName,'LEGAL_NAME_REQUIRED',p.legalType==='PF'?'o nome completo':'a razão social','advertiserProfile.legalName');
+ if(p.legalType==='PF'&&p.legalName.split(/\s+/).length<2)add('PF_FULL_NAME','Informe o nome completo do responsável.','advertiserProfile.legalName');}
  if(!['PJ','PF'].includes(p.legalType))add('LEGAL_TYPE','Escolha PJ ou PF.','advertiserProfile.legalType');
- if(p.legalType==='PJ'&&!validateCNPJ(p.cnpj))add('CNPJ_INVALID','Informe um CNPJ válido.','advertiserProfile.cnpj');
- if(detectPlaceholder(p.email)||!validEmail(p.email))add('EMAIL_INVALID','Informe um e-mail público válido e sem placeholders.','advertiserProfile.email');
- if(detectPlaceholder(p.whatsapp)||!normalizeWhatsApp(p.whatsapp))add('WHATSAPP_INVALID','Informe WhatsApp brasileiro com código 55 e DDD, sem placeholders.','advertiserProfile.whatsapp');
- for(const k of addressFields.filter(k=>k!=='complement'))required(p.address[k],'ADDRESS_'+k.toUpperCase(),'o endereço: '+({street:'logradouro',number:'número',district:'bairro',city:'cidade',state:'UF',zip:'CEP'})[k],'advertiserProfile.address.'+k);
+ if(!p.cnpj)missing('CNPJ','advertiserProfile.cnpj');
+ else if(detectPlaceholder(p.cnpj)||!validateCNPJ(p.cnpj))add('CNPJ_INVALID','Informe um CNPJ válido.','advertiserProfile.cnpj');
+ if(!p.email)missing('EMAIL','advertiserProfile.email');
+ else if(detectPlaceholder(p.email)||!validEmail(p.email))add('EMAIL_INVALID','Informe um e-mail público válido e sem placeholders.','advertiserProfile.email');
+ if(!p.whatsapp)missing('WHATSAPP','advertiserProfile.whatsapp');
+ else if(detectPlaceholder(p.whatsapp)||!normalizeWhatsApp(p.whatsapp))add('WHATSAPP_INVALID','Informe WhatsApp brasileiro com código 55 e DDD, sem placeholders.','advertiserProfile.whatsapp');
+ if(addressFields.some(k=>k!=='complement'&&!p.address[k]))missing('ADDRESS','advertiserProfile.address');
+ for(const k of addressFields)if(p.address[k])required(p.address[k],'ADDRESS_'+k.toUpperCase(),'o endereço com dados reais','advertiserProfile.address.'+k);
  if(p.address.state&&!/^(AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO)$/.test(p.address.state))add('ADDRESS_STATE_INVALID','Informe a UF com duas letras maiúsculas.','advertiserProfile.address.state');
  if(p.address.zip&&!/^\d{5}-?\d{3}$/.test(p.address.zip))add('ADDRESS_ZIP_INVALID','Informe um CEP válido.','advertiserProfile.address.zip');
  for(const k of ['title','description'])if(detectPlaceholder(funnel?.publicPresentation?.[k]))add('PUBLIC_'+k.toUpperCase(),'Preencha '+(k==='title'?'o título':'a descrição')+' público.','publicPresentation.'+k,'open-presentation','funnel');

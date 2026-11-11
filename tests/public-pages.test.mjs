@@ -33,3 +33,10 @@ test('rotas explícitas consultam publicação pelo workspace mesmo com ID local
   assert.equal(await resolvePublicRoute('conta-a.test','/quiz',{db:binding}),null);
  }finally{db.close();}
 });
+
+test('rodapé sem dados do vendedor mostra marca e links sem parágrafos vazios',async()=>{
+ const c=await setup(),r=await resolvePublicRoute('yshorts.site','/f/solar',{db:c.db});
+ c.snapshot.advertiserProfile={brandName:'Marca Solar',legalName:' ',cnpj:' ',email:null,whatsapp:'',address:null};
+ const footer=renderPublicFunnelHTML(c.snapshot,r).match(/<footer[\s\S]*?<\/footer>/)[0];
+ assert.match(footer,/<p>Marca Solar<\/p>/);assert.match(footer,/Privacidade/);assert.doesNotMatch(footer,/<p>\s*<\/p>|CNPJ|mailto:|wa\.me|undefined|null/);
+});

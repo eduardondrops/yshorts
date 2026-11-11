@@ -36,7 +36,7 @@ for(const value of ['','   ','contato@<dominio>','<dominio>','PENDENTE','xxx','e
 test('PJ completo fica pronto e avisos não bloqueiam',async()=>{const ctx=await ready(),r=validatePublication(ctx);assert.equal(r.ready,true,JSON.stringify(r.issues));assert.ok(r.warnings.some(i=>i.code==='EDITORIAL_REVIEW'));});
 test('PF dispensa CNPJ mas exige nome completo',async()=>{const ctx=await ready();ctx.state.advertiserProfile.legalType='PF';ctx.state.advertiserProfile.cnpj='';ctx.state.advertiserProfile.legalName='Maria da Silva';assert.ok(!codes(ctx).includes('CNPJ_INVALID'));assert.ok(!codes(ctx).includes('PF_FULL_NAME'));ctx.state.advertiserProfile.legalName='Maria';assert.ok(codes(ctx).includes('PF_FULL_NAME'));});
 test('e-mail e WhatsApp placeholder são bloqueantes e têm destino de correção',async()=>{const ctx=await ready();ctx.state.advertiserProfile.email='contato@<dominio>';ctx.state.advertiserProfile.whatsapp='PENDENTE';const r=validatePublication(ctx);assert.equal(r.ready,false);for(const code of ['EMAIL_INVALID','WHATSAPP_INVALID'])assert.equal(r.issues.find(i=>i.code===code).action,'open-identity');});
-test('endereço exige todos os campos exceto complemento',async()=>{const ctx=await ready();delete ctx.state.advertiserProfile.address.street;assert.ok(codes(ctx).includes('ADDRESS_STREET'));assert.ok(!codes(ctx).includes('ADDRESS_COMPLEMENT'));});
+test('endereço parcial gera warning sem bloquear',async()=>{const ctx=await ready();delete ctx.state.advertiserProfile.address.street;assert.ok(!codes(ctx).includes('ADDRESS_STREET'));assert.equal(validatePublication(ctx).warnings.filter(i=>i.code==='SELLER_ADDRESS_MISSING').length,1);assert.ok(!codes(ctx).includes('ADDRESS_COMPLEMENT'));});
 test('logo exige mídia disponível do workspace ou HTTPS, rejeita protocolos perigosos',async()=>{const ctx=await ready();for(const logo of ['/media/de-outro-workspace','javascript:alert(1)','http://marca.test/logo.png']){ctx.state.advertiserProfile.logo=logo;assert.ok(codes(ctx).includes('LOGO_REQUIRED'));}ctx.state.advertiserProfile.logo='https://marca.test/logo.png';assert.ok(!codes(ctx).includes('LOGO_REQUIRED'));ctx.state.advertiserProfile.logo='logo';assert.ok(!codes(ctx).includes('LOGO_REQUIRED'));});
 test('checkouts e Pixel são verificados no checklist',async()=>{const ctx=await ready();ctx.funnel.graph.nodes[0].checkoutUrl='';ctx.funnel.pixelEnabled=true;ctx.funnel.pixelId='';assert.ok(codes(ctx).includes('CHECKOUT_MISSING'));assert.ok(codes(ctx).includes('PIXEL_ID'));});
 test('conflitos de rotas legais nos dois sentidos, raiz e subcaminho',async()=>{const ctx=await ready();for(const base of ['/','/quiz']){ctx.state.domains=[{hostname:'marca.test',path:base,funnelId:'funil'},{hostname:'marca.test',path:base.replace(/\/$/,'')+'/termos',funnelId:'outro'}];assert.ok(codes(ctx).includes('LEGAL_ROUTE_CONFLICT'));ctx.state.domains.reverse();ctx.state.domains[0].funnelId='funil';ctx.state.domains[1].funnelId='outro';assert.ok(codes(ctx).includes('LEGAL_ROUTE_CONFLICT'));}ctx.state.domains[0].enabled=false;assert.ok(!codes(ctx).includes('LEGAL_ROUTE_CONFLICT'));});
@@ -93,4 +93,20 @@ test('lote real de publish reverte workspace, snapshot, documentos e mídias em 
    assert.equal(db.prepare('SELECT count(*) AS n FROM public_routes').get().n,failure==='rota'?1:0);
   }finally{db.close();}
  }
+});
+
+test('sem dados do vendedor publica com warnings e documentos sem campos vazios',async()=>{
+ for(const value of ['', '   ', null]){
+ const ctx=fixture();Object.assign(ctx.state.advertiserProfile,{legalName:value,cnpj:value,email:value,whatsapp:value,address:null});
+ ctx.documents=await buildPublicationDocuments(ctx.state,ctx.funnel);ctx.funnel.compliance.legalReview={documentHash:ctx.documents.documentHash,reviewedAt:new Date().toISOString()};
+ const r=validatePublication(ctx);assert.equal(r.ready,true,JSON.stringify(r.issues));
+ for(const field of ['LEGAL_NAME','CNPJ','EMAIL','WHATSAPP','ADDRESS'])assert.equal(r.warnings.find(i=>i.code==='SELLER_'+field+'_MISSING').severity,'warning');
+ for(const key of ['privacy','terms','refund']){assert.doesNotMatch(ctx.documents[key],/PENDENTE|undefined|null|<|CNPJ: \.|: \.|\.\./);assert.match(ctx.documents[key],/Fornecedor e controlador: Marca de teste\./);assert.match(ctx.documents[key],/canal de atendimento indicado na confirmação da compra/);}
+ const {env}=dbMock(ctx);assert.equal((await publish(req('/api/admin/publish',{funnelId:'funil',revision:1}),env)).status,200);
+ }
+});
+test('dados preenchidos inválidos e placeholders seguem bloqueantes',async()=>{
+ for(const [field,value,code] of [['legalName','PENDENTE','LEGAL_NAME_REQUIRED'],['cnpj','PENDENTE','CNPJ_INVALID'],['cnpj','11.222.333/0001-82','CNPJ_INVALID'],['email','email inválido','EMAIL_INVALID'],['whatsapp','123','WHATSAPP_INVALID']]){const ctx=await ready();ctx.state.advertiserProfile[field]=value;assert.ok(codes(ctx).includes(code),field);}
+ for(const [field,value,code] of [['street','PENDENTE','ADDRESS_STREET'],['complement','xxx','ADDRESS_COMPLEMENT'],['state','ZZ','ADDRESS_STATE_INVALID'],['zip','123','ADDRESS_ZIP_INVALID']]){const ctx=await ready();ctx.state.advertiserProfile.address={ [field]:value };assert.ok(codes(ctx).includes(code),field);}
+ const ctx=await ready();Object.assign(ctx.state.advertiserProfile,{legalType:'PF',legalName:''});assert.ok(!codes(ctx).includes('PF_FULL_NAME'));
 });
