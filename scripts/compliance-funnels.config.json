@@ -1,0 +1,67 @@
+{
+  "advertiserProfile": {
+    "legalType": "PJ",
+    "legalName": "",
+    "cnpj": "",
+    "address": null,
+    "email": "",
+    "whatsapp": ""
+  },
+  "funnels": [
+    {
+      "id": "3ed825c9-4a9f-40a1-94f6-84b687edab40",
+      "slug": "primeiros-90-dias-quiz-helena",
+      "advertiserOverride": {
+        "brandName": "Amor Gestacional",
+        "logo": "/media/c0a5df38-22d3-4e5a-b77f-134d2d298f87"
+      },
+      "publicPresentation": {
+        "title": "Primeiros 90 dias do meu bebê — quiz com a Helena",
+        "description": "Explore conteúdos educativos sobre os primeiros meses do bebê em um quiz de vídeos interativos."
+      },
+      "compliance": {
+        "educationalNotice": {
+          "enabled": true,
+          "text": "Conteúdo educativo. Não substitui orientação de um pediatra ou profissional de saúde."
+        },
+        "metaNonAffiliation": true,
+        "refund": {
+          "withdrawalDays": 7,
+          "requestInstructions": "O pedido pode ser feito em até 7 dias após a compra, e o valor é devolvido pelo mesmo meio de pagamento utilizado."
+        }
+      },
+      "offers": {
+        "4a7f83c0-9c14-4a7a-b196-7e4a967d927e": "https://pulsefy.shop/c/72hep1o",
+        "4b5b7a0c-48f2-4b5e-ac20-1435b8616e5d": "https://pulsefy.shop/c/72hep1o",
+        "19066c73-c891-416a-af00-de9c2c2fc899": "https://pulsefy.shop/c/72hep1o",
+        "db4f6ae5-9035-4b2b-b367-53cf864b028e": "https://pulsefy.shop/c/72hep1o"
+      }
+    },
+    {
+      "id": "b1118591-95bd-4783-bf91-cfb2d3dc33e9",
+      "slug": "manual-cachorro-domestico-thor",
+      "advertiserOverride": {
+        "brandName": "Manual do Cachorro",
+        "logo": "/media/92a6d01f-4c18-4421-a315-b4ac1a47b850"
+      },
+      "publicPresentation": {
+        "title": "Manual do Cachorro Doméstico — quiz com o Thor",
+        "description": "Explore orientações educativas sobre rotina e convivência com seu cachorro em um quiz de vídeos interativos."
+      },
+      "compliance": {
+        "educationalNotice": {
+          "enabled": true,
+          "text": "Conteúdo educativo. Não substitui a orientação de um médico-veterinário."
+        },
+        "metaNonAffiliation": true,
+        "refund": {
+          "withdrawalDays": 7,
+          "requestInstructions": "O pedido pode ser feito em até 7 dias após a compra, e o valor é devolvido pelo mesmo meio de pagamento utilizado."
+        }
+      },
+      "offers": {
+        "236ab525-eb23-4014-8b97-871b825cb6d3": "https://pulsefy.shop/c/twue8ze"
+      }
+    }
+  ]
+}

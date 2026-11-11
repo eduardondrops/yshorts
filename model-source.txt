@@ -1,3 +1,6 @@
+import {emptyAdvertiserProfile,normalizeComplianceState} from './compliance.js';
+export {normalizeComplianceState as normalizeState};
+import {validateCheckoutOffers} from './checkout.js';
 import {validateVisualNode,renderVariableText} from './visuals.js';
 export const STORAGE_KEY = 'ramo.pilot.v1';
 export const uid = () => crypto.randomUUID();
@@ -45,7 +48,7 @@ export function initialState() {
   {id:'path-b',title:'Direto ao ponto',kind:'question',mediaId:'demo-b',x:430,y:460,choices:[{id:'choice-d',label:'Quero continuar',target:'offer'}]},
   {id:'offer',title:'Seu próximo passo',kind:'offer',mediaId:'demo-offer',x:790,y:260,choices:[],cta:'Conhecer a oferta',checkoutUrl:''},
  ]};
- return {schemaVersion:1,currentId:'funnel-demo',products:[{id:'product-demo',name:'Produto demonstrativo',description:'Um espaço para sua futura oferta. Nenhum nicho definido.'}],funnels:[{id:'funnel-demo',productId:'product-demo',name:'Uma conversa, dois caminhos',description:'Seu primeiro funil interativo',revision:1,graph,published:null}],media:clone(builtinMedia),domains:[{id:'domain-demo',hostname:'sua-oferta.example',path:'/',funnelId:'funnel-demo',simulated:true}],events:[]};
+ return normalizeComplianceState({advertiserProfile:emptyAdvertiserProfile(),schemaVersion:1,currentId:'funnel-demo',products:[{id:'product-demo',name:'Produto demonstrativo',description:'Um espaço para sua futura oferta. Nenhum nicho definido.'}],funnels:[{id:'funnel-demo',productId:'product-demo',name:'Uma conversa, dois caminhos',description:'Seu primeiro funil interativo',revision:1,graph,published:null}],media:clone(builtinMedia),domains:[{id:'domain-demo',hostname:'sua-oferta.example',path:'/',funnelId:'funnel-demo',simulated:true}],events:[]});
 }
 export function validateGraph(graph, media) {
  const issues=[]; const ids=new Set(graph.nodes.map(n=>n.id)); const assets=new Set(media.filter(m=>!m.pending&&m.kind!=='image').map(m=>m.id));
@@ -69,7 +72,6 @@ export function validateGraph(graph, media) {
   }
   if(n.kind==='offer'){
    if(!n.cta?.trim())add('CTA','Escreva o texto do botão final.',n.id);
-   if(n.checkoutUrl){try{const u=new URL(n.checkoutUrl);if(u.protocol!=='https:'||u.username||u.password)throw Error();}catch{add('CHECKOUT','Use um endereço de checkout HTTPS válido.',n.id);}}
   }else if(n.kind==='end'){
    if(n.choices?.length)add('END_EDGES','O encerramento não tem respostas. Use Pergunta ou Oferta para continuar o caminho.',n.id);
   }else if(n.kind!=='question')add('KIND','Escolha Pergunta, Oferta ou Encerramento.',n.id);
@@ -83,7 +85,7 @@ export function validateGraph(graph, media) {
  let grew=true;while(grew){grew=false;for(const n of graph.nodes)if(!exits.has(n.id)&&(n.choices||[]).some(c=>exits.has(c.target))){exits.add(n.id);grew=true;}}
  for(const n of graph.nodes)if(visited.has(n.id)&&n.kind==='question'&&n.choices?.length&&!exits.has(n.id)&&n.choices.every(c=>ids.has(c.target)))add('NO_EXIT','Este caminho não chega a uma oferta ou encerramento. Conecte uma resposta a uma saída.',n.id);
  if(!graph.nodes.some(n=>n.kind==='offer'))add('NO_OFFER','Adicione uma etapa de oferta para encerrar a conversa.');
- return issues;
+ return [...issues.map(issue=>({severity:'error',scope:issue.nodeId?'node':'graph',path:issue.nodeId?`graph.nodes[${graph.nodes.findIndex(n=>n.id===issue.nodeId)}]`:'graph',action:issue.nodeId?'open-node':'review-graph',...issue})),...validateCheckoutOffers(graph)];
 }
 export function publishFunnel(funnel,media) {
  const issues=validateGraph(funnel.graph,media);if(issues.length)return {ok:false,issues};

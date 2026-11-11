@@ -1,0 +1,9 @@
+{
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --import ./tests/loader.mjs --test \"tests/**/*.test.mjs\"",
+    "check": "node scripts/check.mjs",
+    "sync-sources": "node scripts/sync-sources.mjs"
+  }
+}

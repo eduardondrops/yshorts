@@ -1,3 +1,4 @@
+import {emptyAdvertiserProfile} from './compliance.js';
 import {normalizeLoginEmail} from './email-auth.js';
 import {renderLoginEmail} from './auth-email.js';
 const enc=new TextEncoder(),hex=b=>Array.from(new Uint8Array(b)).map(x=>x.toString(16).padStart(2,'0')).join('');
@@ -9,7 +10,7 @@ async function equal(secret,a,b){return constantVerify(secret,a,await hmac(secre
 async function constantVerify(secret,value,signature){const key=await crypto.subtle.importKey('raw',enc.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['verify']);return crypto.subtle.verify('HMAC',key,Uint8Array.from(signature.match(/../g).map(x=>parseInt(x,16))),enc.encode(value));}
 export async function derivePassword(password,salt){const key=await crypto.subtle.importKey('raw',enc.encode(password),'PBKDF2',false,['deriveBits']);return hex(await crypto.subtle.deriveBits({name:'PBKDF2',salt:enc.encode(salt),iterations:100000,hash:'SHA-256'},key,256));}
 async function limit(db,secret,key,time,max,window=3600){const row=await db.prepare('INSERT INTO email_auth_limits(key_hash,window_start,attempts) VALUES(?,?,1) ON CONFLICT(key_hash) DO UPDATE SET attempts=CASE WHEN window_start<=? THEN 1 ELSE attempts+1 END,window_start=CASE WHEN window_start<=? THEN excluded.window_start ELSE window_start END RETURNING attempts').bind(await hmac(secret,key),time,time-window,time-window).first();if(row.attempts>max)fail(429,'AUTH_LIMIT','Muitas tentativas. Aguarde antes de tentar novamente.');}
-export function emptyAccountWorkspace(){return {schemaVersion:1,currentId:null,products:[],funnels:[],media:[],domains:[],events:[]};}
+export function emptyAccountWorkspace(){return {advertiserProfile:emptyAdvertiserProfile(),schemaVersion:1,currentId:null,products:[],funnels:[],media:[],domains:[],events:[]};}
 export async function sessionAccount(req,env,time=Math.floor(Date.now()/1000)){
  const token=req.headers.get('Cookie')?.match(/(?:^|;\s*)ys_session=([a-f0-9]{64})(?:;|$)/)?.[1];if(!token)return null;
  const row=await env.DB.prepare('SELECT s.user_id,s.expires_at,u.email,u.workspace_id,u.role,u.status,a.enabled owner_enabled FROM admin_sessions s LEFT JOIN user_accounts u ON u.id=s.user_id LEFT JOIN admin_email_accounts a ON a.email=u.email WHERE s.token_hash=? AND s.expires_at>?').bind(await sha(token),time).first();
