@@ -102,13 +102,13 @@ Antes de enviar, executar `node scripts/sync-sources.mjs --check`, `node scripts
 
 ## Logos e aplicação nos rascunhos
 
-Os caminhos `assets/brands/ninho-de-colo.svg` e `assets/brands/patas-de-casa.svg` são referências locais, não URLs de mídia publicáveis. Preferir a biblioteca autenticada de `main`: se o upload não aceitar SVG, converter as logos para PNG/WebP por ferramenta local apropriada e cadastrar as imagens. Atualizar o config com `/media/<id real>` retornado pela biblioteca. Upload direto no R2 sozinho não cria registro na tabela `media`; é preciso cadastrar a mídia pelo fluxo suportado. Na republicação, o Worker libera a logo do workspace para acesso público.
+Os caminhos `assets/brands/amor-gestacional.svg` e `assets/brands/manual-do-cachorro.svg` são referências locais, não URLs de mídia publicáveis. Preferir a biblioteca autenticada de `main`: se o upload não aceitar SVG, converter as logos para PNG/WebP por ferramenta local apropriada e cadastrar as imagens. Atualizar o config com `/media/<id real>` retornado pela biblioteca. Upload direto no R2 sozinho não cria registro na tabela `media`; é preciso cadastrar a mídia pelo fluxo suportado. Na republicação, o Worker libera a logo do workspace para acesso público.
 
 Exemplos comentados para o operador, caso use o fluxo direto existente de R2, com bucket e chave reais:
 
 ```sh
-# wrangler r2 object put <BUCKET>/<CHAVE_NINHO> --file=assets/brands/ninho-de-colo.svg --content-type=image/svg+xml
-# wrangler r2 object put <BUCKET>/<CHAVE_PATAS> --file=assets/brands/patas-de-casa.svg --content-type=image/svg+xml
+# wrangler r2 object put <BUCKET>/<CHAVE_AMOR_GESTACIONAL> --file=assets/brands/amor-gestacional.svg --content-type=image/svg+xml
+# wrangler r2 object put <BUCKET>/<CHAVE_MANUAL_DO_CACHORRO> --file=assets/brands/manual-do-cachorro.svg --content-type=image/svg+xml
 ```
 
 1. Conferir IDs e slugs no backup. Não alterar nomes nem slugs.
@@ -146,3 +146,9 @@ Conferir `linhas_atualizadas=1`; se zero, não remover a condição: obter novo 
 Suspender novas publicações e campanhas. Restaurar o conjunto anterior de módulos/configuração do Worker pelo pipeline existente. Não apagar tabelas aditivas ou recibos para reverter código. Se já houve republicação, o Worker anterior pode ter outro comportamento de rastreamento: validar consentimento antes de reabrir tráfego.
 
 Se necessário reverter dados, comparar backup com o banco atual em manutenção; restaurar somente rascunhos, publicações e rotas afetados de forma consistente, com revisão condicionada e plano revisado. Não restaurar o banco integral por cima de novos recibos, contas ou sessões sem conciliação. Testar restauração integral em banco separado primeiro. Preservar documentos e recibos históricos. Conferir novamente as rotas e todos os itens pós-deploy antes de liberar tráfego.
+
+## Marcas e domínios (decisão de 2026-11-11)
+
+- Funil `primeiros-90-dias-quiz-helena` → marca **Amor Gestacional** (domínio próprio `amorgestacional.site`, já registrado; a marca d'água do vídeo é da própria marca). Logos: `assets/brands/amor-gestacional*.{svg,png}`.
+- Funil `manual-cachorro-domestico-thor` → marca **Manual do Cachorro** (`manualdocachorro.site` ainda não registrado). Logos: `assets/brands/manual-do-cachorro*.{svg,png}`.
+- Nomes e slugs dos funis não são alterados pelo script. E-mail público continua pendente (`contato@<dominio>`) até confirmação.

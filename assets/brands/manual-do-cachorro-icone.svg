@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 104 104" width="512" height="512" role="img" aria-label="Manual do Cachorro">
+  <title>Manual do Cachorro</title>
+  <rect width="104" height="104" rx="26" fill="#E9EEDF"/>
+  <path d="M52 30 C44 24 30 23 20 26 V80 C30 77 44 78 52 84 C60 78 74 77 84 80 V26 C74 23 60 24 52 30 Z" fill="none" stroke="#46553A" stroke-width="6" stroke-linejoin="round"/>
+  <path d="M52 30 V84" stroke="#46553A" stroke-width="4"/>
+  <ellipse cx="36" cy="60" rx="6.5" ry="5.5" fill="#46553A"/>
+  <circle cx="28.5" cy="51" r="3.2" fill="#46553A"/><circle cx="34" cy="46.5" r="3.2" fill="#46553A"/><circle cx="40" cy="46.5" r="3.2" fill="#46553A"/><circle cx="45" cy="51" r="3.2" fill="#46553A"/>
+  <path d="M60 44 H76 M60 54 H76 M60 64 H72" stroke="#6B7D57" stroke-width="4" stroke-linecap="round"/>
+</svg>

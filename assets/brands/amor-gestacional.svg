@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 140" width="680" height="140" role="img" aria-label="Amor Gestacional">
+  <title>Amor Gestacional</title>
+  <g transform="translate(18 18)">
+  <circle cx="52" cy="52" r="52" fill="#F6EBDD"/>
+  <path d="M18 56 C26 86 78 86 86 56" fill="none" stroke="#C08A5B" stroke-width="7" stroke-linecap="round"/>
+  <path d="M24 66 C36 80 68 80 80 66" fill="none" stroke="#A8713F" stroke-width="4" stroke-linecap="round" opacity=".7"/>
+  <path d="M52 58 C40 49 36 42 36 36.5 C36 31 40 27 45 27 C48.5 27 51 29 52 31.5 C53 29 55.5 27 59 27 C64 27 68 31 68 36.5 C68 42 64 49 52 58 Z" fill="#C08A5B"/>
+  </g>
+  <text x="140" y="80" font-family="Lora, Georgia, 'Times New Roman', serif" font-size="46" font-weight="600" fill="#5B3A22">Amor Gestacional</text>
+  <text x="142" y="110" font-family="Nunito, 'DM Sans', Arial, sans-serif" font-size="17" letter-spacing="2.5" fill="#A8713F">PRIMEIROS MESES DO BEBÊ</text>
+</svg>
