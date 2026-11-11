@@ -168,3 +168,7 @@ Por decisão do dono, os funis podem ser publicados com dados do vendedor vazios
 ## Ajuste de preços e rotas da Helena (2026-11-11, ~17:03 BRT)
 
 Republicação apenas do funil `primeiros-90-dias-quiz-helena` (workspace main 243 → 244; publicação v3, documentSet `dd1e50f6-c186-484e-a4bf-c744a5eb4fe8`). Sem novo deploy do Worker. Textos e checkouts alinhados aos vídeos: guia R$ 37 (`/c/72hep1o`, com bump do Checklist do Puerpério R$ 27) e Programa Completo R$ 197 em checkout próprio (`/c/d3lghoj`) nas rotas em que a pessoa escolhe o programa. Dados do vendedor continuam vazios. Backups: `/workspace/yshorts-backup/helena-price-restore-2026-11-11T17-03-workspace-rev243.json` e `helena-price-restore-2026-11-11T17-00-publication-v2.json`. Não restaurar o workspace inteiro por cima se a revisão já tiver passado de 244 (há outro funil em edição).
+
+## Layout público sutil (2026-11-11, ~18:15 BRT)
+
+Aprovado pelo dono ("Pode publicar o layout novo"). Worker v35 `98bc4a65-fc36-4cd3-8ae1-f2736141ddea` (commit 2c08a1a, deployment `94af33d8-9899-4bae-bfa9-5087ffdb2918`) a 100%. Somente apresentação: vídeo central sem moldura, fundo com o vídeo desfocado, logo acima e links legais abaixo, banner de cookies compacto. Sem mudança de D1/funis/ofertas. Rollback: deployment a 100% da versão `9853c23c-4df6-4fae-a684-719477f7fea7` (v34).
