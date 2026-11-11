@@ -23,6 +23,7 @@ test('HTML inicial mantém SEO e links rastreáveis com apresentação discreta'
  assert.match(html,/id="public-cookie-status" class="visually-hidden"/);
  assert.doesNotMatch(html,/class="public-header"|class="public-description"|Solar Ltda|11\.222|Rua Solar|mailto:|wa\.me|<button|gerado por IA/i);
  assert.match(html,/id="public-player"/);
+ assert.match(html,/<div class="public-backdrop" aria-hidden="true"><img alt="" hidden><canvas width="32" height="57" hidden><\/canvas><\/div><header/);
 });
 test('XSS é escapado em shell e documentos; protocolos perigosos são omitidos',async()=>{const c=await setup(),r=await resolvePublicRoute('yshorts.site','/f/solar',{db:c.db}),attack='<img src=x onerror="alert(1)">';c.snapshot.publicPresentation.title=attack;c.snapshot.advertiserProfile.brandName=attack;c.snapshot.advertiserProfile.email='x" onclick="alert(1)';c.snapshot.logo='javascript:alert(1)';let html=renderPublicFunnelHTML(c.snapshot,r);assert.ok(!html.includes(attack));assert.ok(!html.includes('href="mailto:'));assert.ok(!html.includes('src="javascript:'));assert.ok(html.includes('&lt;img'));c.snapshot.documentSet.privacy='Política\n\n'+attack;html=renderLegalHTML(c.snapshot,{...r,document:'privacy'});assert.ok(!html.includes(attack));assert.ok(html.includes('&lt;img'));for(const v of ['javascript:alert(1)','data:image/svg+xml,x','//evil.test','https://user:pass@evil.test'])assert.equal(safePublicLink(v),'');});
 test('documentos estruturados completos sem placeholders, scripts ou player',async()=>{const c=await setup(),r=await resolvePublicRoute('yshorts.site','/f/solar/privacidade',{db:c.db});for(const key of ['privacy','terms','refund']){const text=c.snapshot.documentSet[key];assert.doesNotMatch(text,/PENDENTE|<dominio>|Resend/i);const html=renderLegalHTML(c.snapshot,{...r,document:key});assert.doesNotMatch(html,/<script|public-player|fbevents|<video/i);assert.ok(html.includes('Voltar ao funil'));if(key==='privacy')assert.match(html,/<section id="cookies">/);}assert.match(c.snapshot.documentSet.refund,/7 dias/);assert.match(c.snapshot.documentSet.refund,/não depende de não ter assistido/);});
@@ -52,4 +53,23 @@ test('rodapé sem dados do vendedor mostra marca e links sem parágrafos vazios'
  c.snapshot.advertiserProfile={brandName:'Marca Solar',legalName:' ',cnpj:' ',email:null,whatsapp:'',address:null};
  const footer=renderPublicFunnelHTML(c.snapshot,r).match(/<footer[\s\S]*?<\/footer>/)[0];
  assert.doesNotMatch(footer,/Marca Solar/);assert.match(footer,/Privacidade/);assert.doesNotMatch(footer,/<p>\s*<\/p>|CNPJ|mailto:|wa\.me|undefined|null/);
+});
+
+
+test('fundo reutiliza poster ou frame decodificado, limita capturas e congela com movimento reduzido',async()=>{
+ const source=await readFile(new URL('../app-source.txt',import.meta.url),'utf8');
+ const body=source.slice(source.indexOf('function createPublicBackdrop('),source.indexOf('// Quiz playback:'));
+ let draws=0,now=0;const preference={matches:false};
+ const image={hidden:true},canvas={hidden:true,width:32,height:57,getContext:()=>({drawImage(){draws++;}})};
+ const root={querySelector:selector=>selector==='img'?image:canvas};
+ const create=new Function('matchMedia','performance',body+';return createPublicBackdrop;')(()=>preference,{now:()=>now});
+ const video=poster=>({readyState:2,videoWidth:1080,getAttribute:()=>poster,addEventListener(){},removeEventListener(){}});
+ const background=create(root),first=video('/media/poster');background.stage(first);
+ assert.equal(image.src,'/media/poster');image.onload();assert.equal(image.hidden,false);background.frame(first);assert.equal(draws,0);
+ const next=video('');background.stage(next);assert.equal(image.hidden,true);assert.equal(canvas.hidden,false);assert.equal(draws,1);
+ background.frame(first,true);background.frame(next);assert.equal(draws,1);
+ now=2100;background.frame(next);assert.equal(draws,2);
+ preference.matches=true;now=5000;background.frame(next,true);assert.equal(draws,2);
+ background.stage(video(''));assert.equal(draws,3);
+ background.stage(first);image.onerror();assert.equal(image.hidden,true);assert.equal(canvas.hidden,false);assert.equal(draws,4);
 });

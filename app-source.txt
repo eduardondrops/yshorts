@@ -105,6 +105,26 @@ function selectMedia(){stageVideoReplacement.open(selected);}
 function addNode(){recordUndo();const g=funnel().graph;const center=$('#canvas')?.getBoundingClientRect();const n={id:uid(),title:'Nova etapa',kind:'question',mediaId:state.media.find(m=>!m.pending)?.id||null,x:Math.round(((center?.width||600)/2-view.x)/view.zoom),y:Math.round(((center?.height||500)/2-view.y)/view.zoom),choices:[{id:uid(),label:'Continuar',target:null}]};n.scene=createScene(n);g.nodes.push(n);if(!g.startId)g.startId=n.id;selected=n.id;drawGraph();renderInspector(true);changed();toast('Etapa adicionada. Conecte-a ao seu roteiro.');}
 function showHelp(){modal('Comece com uma conversa',`<div class="help-steps">${[['Monte o roteiro','Arraste os cartões e conecte o ponto de cada resposta ao próximo vídeo.'],['Edite cada etapa','Clique em um cartão para mudar o título, o vídeo e as respostas.'],['Teste como visitante','Use Pré-visualizar. O vídeo termina e as escolhas aparecem sobre o último frame. A resposta inicia a próxima etapa com som.'],['Guarde uma versão','Publicar versão congela uma cópia local. Use “Visão do lead” para testá-la.']].map(([t,p],i)=>`<div class="help-step"><b>${i+1}</b><div><strong>${t}</strong><p>${p}</p></div></div>`).join('')}</div><div class="notice" style="margin-top:23px">${icon('info')}Este é um piloto visual. Edições e vídeos enviados ficam neste navegador. Domínios e compras são simulados.</div><div class="modal-actions">${btn('close-modal','Vamos criar','primary')}</div>`);}
 
+// Reuse the player's poster or decoded frame; never load another video for the backdrop.
+function createPublicBackdrop(root){
+ if(!root)return null;
+ const image=root.querySelector('img'),canvas=root.querySelector('canvas'),context=canvas.getContext('2d'),reduced=matchMedia('(prefers-reduced-motion: reduce)');
+ let current=null,poster='',last=-Infinity,captured=false,failed=false;
+ const decoded=()=>frame(current,true);
+ function frame(video,force=false){
+  if(!video||video!==current||poster||failed||!context||video.readyState<2||!video.videoWidth)return;
+  if(reduced.matches&&captured||!force&&performance.now()-last<2000)return;
+  try{context.drawImage(video,0,0,canvas.width,canvas.height);canvas.hidden=false;captured=true;last=performance.now();}catch{failed=true;canvas.hidden=true;}
+ }
+ function stage(video){
+  current?.removeEventListener('loadeddata',decoded);current?.removeEventListener('seeked',decoded);
+  current=video;video.addEventListener('loadeddata',decoded);video.addEventListener('seeked',decoded);captured=false;failed=false;last=-Infinity;canvas.hidden=true;image.hidden=true;
+  poster=video.getAttribute('poster')||'';
+  if(poster){image.onload=()=>{if(current===video&&poster===video.getAttribute('poster'))image.hidden=false;};image.onerror=()=>{if(current!==video)return;poster='';image.hidden=true;frame(video,true);};image.src=poster;}
+  else frame(video,true);
+ }
+ return {stage,frame};
+}
 // Quiz playback: explicit audible start, frozen-frame transitions, and per-stage decisions.
 function stopPlayer(){player?.previewControls?.destroy();player?.engine?.stop();player=null;}
 function phoneMarkup(){return '<div class="phone quiz-player"><video class="quiz-video is-visible" id="lead-video" playsinline preload="auto" aria-hidden="true" tabindex="-1" disablepictureinpicture disableremoteplayback></video><video class="quiz-video" id="lead-video-next" playsinline preload="metadata" aria-hidden="true" tabindex="-1" disablepictureinpicture disableremoteplayback></video><div id="lead-scene" class="scene-root" aria-live="polite"></div><div id="video-overlay"></div><span class="quiz-loading-status sr-only" role="status" aria-live="polite"></span></div>';}
@@ -113,12 +133,13 @@ async function startPlayer({graph=funnel().graph,startId=graph.startId,live=fals
  const adminPreview=!publicMode&&!!currentAccount&&!live&&!mediaOnly;closeModal();stopPlayer();currentUTM={};const copy=clone(graph);
  if(live)($('#public-player')||$('#app')).innerHTML='<div class="live-view quiz-live-view"><div class="live-player-layout quiz-player-layout"><div class="preview-stage">'+phoneMarkup()+'</div></div></div>';
  else{const d=document.createElement('dialog');d.className='modal player-modal quiz-preview-modal'+(adminPreview?' with-preview-controls':'');d.innerHTML='<header class="preview-header"><strong>'+icon('play')+' '+(mediaOnly?'Prévia do vídeo':'Pré-visualização')+'</strong>'+ib('close-modal','close','Fechar prévia')+'</header><div class="preview-layout quiz-player-layout"><div class="preview-stage">'+phoneMarkup()+'</div>'+(adminPreview?'<aside class="preview-test-controls" aria-label="Ferramentas de teste da prévia"></aside>':'')+'</div>';$('#modal-root').append(d);activeDialog=d;d.addEventListener('close',()=>{if(activeDialog===d){stopPlayer();activeDialog=null;}d.remove();});d.showModal();}
+ const backdrop=publicMode?createPublicBackdrop($('.public-backdrop')):null;
  const p=player={graph:copy,current:startId,startId,path:[],video:$('#lead-video'),ready:false,waiting:false,started:false,transitioning:false,adminPreview,previewSeeking:false,live,mediaOnly,sessionId:uid(),visited:new Set(),variables:{}};
  p.engine=createQuizPlayback({preview:adminPreview,videos:[$('#lead-video'),$('#lead-video-next')],sourceFor:m=>sourceFor(m),
-  onReady(video){if(player!==p)return;p.video=video;p.ready=true;if(!p.started)showStart();p.previewControls?.refresh();},
+  onReady(video){if(player!==p)return;p.video=video;backdrop?.stage(video);p.ready=true;if(!p.started)showStart();p.previewControls?.refresh();},
   onPlaying(video){if(player!==p)return;p.video=video;p.transitioning=false;p.previousStep=null;p.stagePlaying=true;p.visited.add(p.node.id);$('#video-overlay').innerHTML='';$('.quiz-loading-status').textContent='';track('video_started',{nodeId:p.node.id,sessionId:p.sessionId});refreshStageDecision(true);preloadNextStep();},
-  onProgress(_,media,elapsed){if(player!==p||media!==p.media||!p.stagePlaying||p.waiting||!Number.isFinite(elapsed))return;p.elapsed=elapsed;refreshStageDecision();},
-  onEnded(_,video){if(player===p){p.video=video;showChoices({completed:!p.revisiting});}},
+  onProgress(_,media,elapsed){if(player===p)backdrop?.frame(p.engine.video);if(player!==p||media!==p.media||!p.stagePlaying||p.waiting||!Number.isFinite(elapsed))return;p.elapsed=elapsed;refreshStageDecision();},
+  onEnded(_,video){if(player===p){p.video=video;backdrop?.frame(video,true);showChoices({completed:!p.revisiting});}},
   onError(error,detail){if(player===p)showVideoError('O vídeo não carregou. Verifique sua conexão e tente novamente.',detail);},
   onBlocked(error,detail){if(player!==p)return;if(p.previousStep&&!detail.presented)restoreQuizDecision('Toque novamente na opção para continuar com som.');else{p.started=false;p.transitioning=false;showStart('Toque para continuar com som');}}
  });
