@@ -8,8 +8,8 @@ Este roteiro não foi executado. Os comandos remotos abaixo são instruções pa
 2. Exportar o banco completo, guardar o arquivo em local restrito e testar a restauração em ambiente separado:
 
 ```sh
-wrangler d1 export yshorts --remote --output=backup-antes-compliance.sql
-wrangler d1 execute yshorts --remote --command="SELECT id,revision,data FROM workspace WHERE id='main'" --json > workspace-query.json
+wrangler d1 export yshorts-production --remote --output=backup-antes-compliance.sql
+wrangler d1 execute yshorts-production --remote --command="SELECT id,revision,data FROM workspace WHERE id='main'" --json > workspace-query.json
 ```
 
 Converter o resultado da consulta para arquivo local `backup-main.json` com `{ "id": "main", "revision": <revisão real>, "data": "<JSON do state>" }`. Também é aceito `state` como objeto. Não usar a fixture de teste como backup. Guardar publicações, documentos e recibos no backup integral; o exportador de manifesto não substitui backup.
@@ -19,9 +19,9 @@ Converter o resultado da consulta para arquivo local `backup-main.json` com `{ "
 Aplicar, na ordem, migrations compatíveis com o schema registrado em `docs/d1-schema-producao-2026-11-11.sql`:
 
 ```sh
-wrangler d1 execute yshorts --remote --file=migrations/0001_compliance_documents.sql
-wrangler d1 execute yshorts --remote --file=migrations/0002_consent_receipts.sql
-wrangler d1 execute yshorts --remote --file=migrations/0003_public_routes.sql
+wrangler d1 execute yshorts-production --remote --file=migrations/0001_compliance_documents.sql
+wrangler d1 execute yshorts-production --remote --file=migrations/0002_consent_receipts.sql
+wrangler d1 execute yshorts-production --remote --file=migrations/0003_public_routes.sql
 ```
 
 As três migrations são aditivas e idempotentes. Confirmar tabelas, constraints e índices antes de atualizar o Worker. Não republicar funis nessa etapa.
@@ -35,12 +35,12 @@ compatibility_date = "2026-11-05"
 
 [[d1_databases]]
 binding = "DB"
-database_name = "yshorts"
-database_id = "<ID_REAL_D1>"
+database_name = "yshorts-production"
+database_id = "04f23469-27f4-474e-a8d5-f7464fa67eb8"
 
 [[r2_buckets]]
 binding = "MEDIA"
-bucket_name = "<BUCKET_REAL>"
+bucket_name = "yshorts-media"
 
 [[rules]]
 type = "Text"
@@ -125,7 +125,7 @@ node scripts/migrate-compliance-funnels.mjs --workspace-json=backup-main.json --
 4. Revisar o diff e o SQL integralmente, conferir revisão atual e preservar backup. O UPDATE exige `id='main' AND revision=<esperada>` e incrementa a revisão. Aplicar manualmente apenas o arquivo revisado:
 
 ```sh
-wrangler d1 execute yshorts --remote --file=compliance-main-review.sql
+wrangler d1 execute yshorts-production --remote --file=compliance-main-review.sql
 ```
 
 Conferir `linhas_atualizadas=1`; se zero, não remover a condição: obter novo backup e regenerar o plano. Não reexecutar cegamente o SQL antigo. O script é idempotente sobre o estado já alterado, e o SQL antigo não corresponde à revisão nova.
