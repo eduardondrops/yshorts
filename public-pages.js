@@ -1,0 +1,32 @@
+import {escapeHTML as e} from './legal-pages.js';
+const kinds={privacidade:'privacy',termos:'terms',reembolso:'refund'};
+const platform=host=>['yshorts.site','www.yshorts.site'].includes(host);
+export async function resolvePublicRoute(hostname,pathname,{db}={}){
+ const host=hostname.toLowerCase(),path=pathname.length>1?pathname.replace(/\/$/,''):pathname;
+ if(platform(host)&&path==='/privacidade')return {type:'platform',hostname:host,basePath:'/'};
+ let publication,basePath,document=null;
+ const match=path.match(/^\/f\/([a-z0-9][a-z0-9-]{0,179})(?:\/(privacidade|termos|reembolso))?$/);
+ if(match&&platform(host)){basePath='/f/'+match[1];document=kinds[match[2]]||null;publication=await db.prepare('SELECT * FROM publications WHERE slug=? AND enabled=1').bind(match[1]).first();}
+ else if(!platform(host)){
+  // Até a migration de public_routes, domínios são vínculos administrativos do workspace main.
+  const row=await db.prepare("SELECT data FROM workspace WHERE id=?").bind('main').first();
+  const domains=row?JSON.parse(row.data).domains||[]:[];
+  const candidates=[];
+  for(const d of domains){if(d.hostname!==host)continue;const base=(d.path||'/').replace(/\/$/,'')||'/';const suffix=base==='/'?path.slice(1):path.slice(base.length+1);if(path===base||path.startsWith(base==='/'?'/':base+'/')&&kinds[suffix])candidates.push({d,base,document:path===base?null:kinds[suffix]});}
+  // Ambiguidade e vínculos desativados nunca caem em outra rota.
+  if(candidates.length!==1||candidates[0].d.enabled===false)return null;
+  const c=candidates[0];basePath=c.base;document=c.document;
+  publication=await db.prepare('SELECT * FROM publications WHERE funnel_id=? AND workspace_id=? AND enabled=1').bind(c.d.funnelId,'main').first();
+ }
+ if(!publication||publication.enabled===0)return null;
+ return {type:document?'document':'funnel',hostname:host,basePath,document,publication,workspaceId:publication.workspace_id,snapshot:JSON.parse(publication.snapshot)};
+}
+export function safePublicLink(value){try{const u=new URL(value);return u.protocol==='https:'&&!u.username&&!u.password?u.href:'';}catch{return /^\/media\/[a-zA-Z0-9_-]+$/.test(value||'')?value:'';}}
+const legalURL=(route,key)=>(route.basePath==='/'?'':route.basePath)+'/'+key;
+function head(title,description,canonical){return '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>'+e(title)+'</title><meta name="description" content="'+e(description)+'"><link rel="canonical" href="'+e(canonical)+'"><meta property="og:title" content="'+e(title)+'"><meta property="og:description" content="'+e(description)+'"><meta property="og:type" content="website"><meta property="og:url" content="'+e(canonical)+'"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/visual-engine.css"></head><body class="public-page">';}
+function identity(p){const email=/^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(p.email||'')?'<a href="mailto:'+e(p.email)+'">'+e(p.email)+'</a>':e(p.email);const digits=String(p.whatsapp||'').replace(/\D/g,'');return '<p>'+e(p.legalName)+(p.cnpj?' · CNPJ '+e(p.cnpj):'')+'</p><p>'+e(Object.values(p.address||{}).filter(Boolean).join(', '))+'</p><p>'+email+(digits.length>=10&&digits.length<=15?' · <a href="https://wa.me/'+digits+'">WhatsApp</a>':'')+'</p>';}
+export function renderPublicFunnelHTML(snapshot,route){const p=snapshot.advertiserProfile||{},presentation=snapshot.publicPresentation||{},title=presentation.title||snapshot.name||'Quiz',description=presentation.description||'',logo=safePublicLink(snapshot.logo||p.logo),canonical='https://'+route.hostname+route.basePath;
+ return head(title,description,canonical)+'<div id="app" class="public-shell"><header class="public-header">'+(logo?'<img src="'+e(logo)+'" width="56" height="56" alt="'+e(p.brandName||'Marca')+'">':'')+'<span>'+e(p.brandName||snapshot.name)+'</span></header><main><h1>'+e(title)+'</h1><p class="public-description">'+e(description)+'</p>'+(snapshot.compliance?.educationalNotice?.enabled?'<p class="public-educational">'+e(snapshot.compliance.educationalNotice.text)+'</p>':'')+'<div id="public-player" aria-label="Quiz em vídeo"><p role="status">Carregando vídeo…</p></div></main><footer class="public-footer">'+identity(p)+'<nav aria-label="Documentos legais">'+Object.keys(kinds).map(k=>'<a href="'+e(legalURL(route,k))+'">'+({privacidade:'Privacidade',termos:'Termos',reembolso:'Reembolso'}[k])+'</a>').join(' ')+'</nav><button type="button" data-action="cookie-preferences">Preferências de cookies</button><p id="public-cookie-status" role="status"></p>'+(snapshot.compliance?.metaNonAffiliation?'<p>Este site não é afiliado à Meta ou ao Facebook.</p>':'')+'</footer></div><div id="modal-root"></div><div id="toast" role="status" aria-live="polite"></div><script>window.__YSHORTS__={mode:"public"}</script><script type="module" src="/app.js"></script></body></html>';
+}
+export function renderLegalHTML(snapshot,route){const set=snapshot.documentSet,body=set?.[route.document];if(typeof body!=='string')return null;const title=body.split('\n')[0];return head(title,title,'https://'+route.hostname+legalURL(route,Object.keys(kinds).find(k=>kinds[k]===route.document)))+'<main class="public-shell public-legal"><a href="'+e(route.basePath)+'">Voltar ao funil</a><h1>'+e(title)+'</h1>'+body.split('\n\n').slice(1).map(p=>{const [heading,...lines]=p.split('\n');return '<section><h2>'+e(heading)+'</h2><p>'+lines.map(e).join('<br>')+'</p></section>';}).join('')+'<small>Versão '+e(set.templateVersion)+' · '+e(set.documentSetId)+'</small></main></body></html>';}
+export function renderPlatformPrivacy(){return head('Privacidade · yshorts','Privacidade da plataforma yshorts','https://yshorts.site/privacidade')+'<main class="public-shell public-legal"><h1>Privacidade da plataforma yshorts</h1><p>O yshorts hospeda quizzes em vídeo. Cada fornecedor é identificado em seu funil e possui documentos próprios. Esta página não representa a política de um anunciante.</p><p>Dados técnicos de acesso são utilizados para funcionamento e segurança da plataforma. Métricas e marketing opcionais dependem das preferências aplicáveis ao funil.</p><p>A identificação jurídica completa e o canal de atendimento da plataforma ainda aguardam cadastro. Consulte os documentos do fornecedor no funil para solicitações relativas à oferta.</p></main></body></html>';}

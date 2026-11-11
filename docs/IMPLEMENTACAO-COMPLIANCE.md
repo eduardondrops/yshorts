@@ -57,3 +57,33 @@ Pendências e limites da fase:
 - A identificação PF cobre nome completo conforme o contrato desta fase; eventual documento identificador adicional requer definição na fase documental. Validação de CNPJ não comprova titularidade nem situação cadastral; URL externa não comprova propriedade ou disponibilidade da imagem.
 - Não houve teste visual/manual em navegador ou mobile neste ambiente. O fluxo do player, suas proporções, reprodução e repasse de UTMs não foram alterados.
 - Schema de produção consultado apenas como arquivo local. Sem comandos de rede, deploy, chamadas Cloudflare, alterações em produção, push ou commit. A pasta `assets/` já estava não rastreada no início e não foi alterada nesta fase.
+
+## Fase 3 — Documentos legais, rotas e shell público SSR
+
+Implementada localmente em 11/11/2026, sem comandos de rede ou alterações de produção.
+
+Arquivos criados: `legal-pages.js`, `legal-pages-source.txt`, `public-pages.js`, `tests/public-pages.test.mjs`. Alterados: `worker.js`, `compliance.js`/`compliance-source.txt`, `app-source.txt`, `style.css`, `scripts/sync-sources.mjs`, `tests/compliance.test.mjs` e este documento.
+
+- Templates completos em pt-BR de privacidade, termos e reembolso, com identificação física/eletrônica do fornecedor, LGPD, sessão técnica, opcionais, marketing condicionado ao consentimento, infraestrutura, direitos, retenção, transferência internacional, checkout externo e arrependimento de sete dias sem restrição por consumo do conteúdo. Nenhum HTML do usuário é executado e nenhum dado empresarial foi inventado. A política da plataforma é separada, simples e informa a identificação/canal ainda não cadastrados.
+- A revisão usa agora `legal-3-1`: revisões da prévia da fase 2 são automaticamente invalidadas. Hashes SHA-256 determinísticos incluem os insumos públicos e os documentos; `profileHash` identifica o perfil e `contentHash`/`documentHash` vinculam a revisão ao conjunto. Publicar gera `documentSetId`, data, workspace, funil e versão e guarda todos os textos e hashes no snapshot. Leituras públicas nunca regeneram documentos a partir do rascunho. O identificador também consta do registro de publicação do rascunho e da resposta da API.
+- `documentSetStatement` prepara o INSERT conforme o schema proposto de `publication_document_sets`, para inclusão no mesmo lote da publicação na fase 4. Ele **não é executado nesta fase**, pois essa tabela ainda não existe no schema real. Não há nova migration nem tentativa de acessar a tabela. O snapshot retém o conjunto da versão corrente; arquivamento histórico de todas as versões dependerá da nova tabela.
+- `resolvePublicRoute` é compartilhado pelo HTML e pelas APIs de resolução/sessão. `/f/<slug>` e seus três documentos pertencem a `yshorts.site`/`www.yshorts.site`; domínios próprios usam seus vínculos exatos de raiz ou subcaminho. O host vem da URL efetiva da requisição, nunca do corpo ou de cabeçalho encaminhado. Vínculos ambíguos, desativados, sem publicação ou com publicação desativada retornam 404. `/privacidade` na plataforma nunca consulta um anunciante.
+- Até a migration de `public_routes`, somente o workspace `main` possui vínculos administrativos de domínio, em coerência com a restrição já existente no PUT de contas comuns. Consultas de domínio incluem `workspace_id='main'`, evitando resolver IDs locais de outra conta. A seleção de slug é global e mantém os prefixos públicos das contas. Não há seleção arbitrária de workspace nem fallback entre rotas colidentes.
+- Shell SSR entrega título, descrição, canonical, Open Graph, marca, logo com dimensões e alt, aviso educativo, contatos e links legais. Rodapé no fluxo, com safe areas e CSS restrito a `.public-shell`; player mantém proporção 9:16 com limite de 90dvh e rolagem da página. `startPlayer` e erros de `bootPublic` alteram apenas `#public-player` quando presente. Controles, decisões e resolução/UTMs de checkout permanecem existentes.
+- Documentos são HTML completo com seções e retorno ao funil, sem scripts, Pixel ou player. GET e HEAD usam a mesma resolução/status/headers. Snapshots antigos continuam abrindo o funil com fallback de título/nome; suas rotas legais retornam 404 enquanto não houver republicação com conjunto documental. Nenhum documento retroativo é inventado.
+- Fontes legais também são sincronizadas e servidas ao navegador porque a revisão administrativa compartilha o mesmo gerador. O botão Preferências de cookies emite `yshorts:cookie-preferences` e informa indisponibilidade enquanto não houver a gestão da fase 4. Não implementa aceite, revogação ou recibos nesta fase; o mecanismo legado de Pixel continua pendente de substituição. Os textos legais descrevem as condições pretendidas para a solução completa e exigem conclusão da fase de consentimento antes do uso em campanhas.
+
+Validação final local:
+
+- `node --test`: 3 arquivos passaram, 0 falharam.
+- `node --test --test-isolation=none tests/checkout.test.mjs tests/compliance.test.mjs tests/public-pages.test.mjs`: **63 testes passaram, 0 falharam**.
+- `node scripts/check.mjs`: `node --check` em todos os `.js`/`.mjs` e igualdade das fontes passaram.
+- `node --input-type=module --check < app-source.txt` e `git diff --check`: passaram.
+- Cobertura nova: plataforma/custom raiz/subcaminho, host, colisões, desativação, GET/HEAD, 404, identidade e apresentação no HTML inicial, escaping, protocolos, documentos sem placeholders com perfil completo, ausência de scripts nas páginas legais, hashes/isolamento de conjuntos e contrato do INSERT futuro. Teste explícito rejeita as expressões de divulgação proibidas nos templates/shell. A publicação real simulada verifica conjunto e identificador no snapshot.
+
+Pendências e riscos:
+
+- Dados reais do fornecedor e da plataforma permanecem pendentes; checklist continua bloqueando placeholders no perfil do anunciante. Revisar condições concretas de oferta/acesso/entrega e retenção operacional com o responsável.
+- Fase 4: migration, arquivamento transacional dos documentos, rotas por workspace e consentimento efetivo. O botão de preferências ainda não fornece gestão funcional. Não considerar a solução completa de compliance pronta para campanhas antes dessa fase.
+- Validação visual/mobile e comparação de tempo até primeiro quadro não realizadas neste ambiente. A suíte verifica estrutura e regressões das funções, sem simular um navegador reproduzindo vídeos.
+- Sem deploy, API Cloudflare, D1/R2 de produção, push ou commit.

@@ -1,3 +1,4 @@
+import {TEMPLATE_VERSION,generateLegalDocuments} from './legal-pages.js';
 import {validateCheckoutOffers,safeCheckoutURL} from './checkout.js';
 export const COMPLIANCE_VERSION=1;
 export const EDUCATIONAL_NOTICE='Conteúdo educativo. Não substitui orientação de um pediatra ou profissional de saúde.';
@@ -38,17 +39,8 @@ export function resolveLogo(value,media=[]){
 }
 const canonical=value=>JSON.stringify(value);
 // Dados ordenados e explicitamente públicos: metadados administrativos não entram na revisão.
-export function legalInputs(state,funnel){return {templateVersion:'fase2-1',advertiserProfile:resolveAdvertiserProfile(state.advertiserProfile,funnel.advertiserOverride),publicPresentation:{title:text(funnel.publicPresentation?.title),description:text(funnel.publicPresentation?.description)},compliance:(()=>{const c=normalizeCompliance(funnel.compliance);delete c.legalReview;return c;})(),product:(()=>{const p=state.products?.find(p=>p.id===funnel.productId);return p?{name:text(p.name),description:text(p.description)}:null;})(),offers:(funnel.graph?.nodes||[]).filter(n=>n.kind==='offer').map(n=>({id:n.id,title:text(n.title),checkoutUrl:text(n.checkoutUrl),cta:text(n.cta)})),pixel:{enabled:!!funnel.pixelEnabled,id:text(funnel.pixelId)}};}
-// Prévia textual preparatória; persistência imutável e rotas HTML pertencem à fase de documentos.
-export async function buildPublicationDocuments(state,funnel){
- const inputs=legalInputs(state,funnel),p=inputs.advertiserProfile,c=inputs.compliance;
- const identity=`${p.brandName} — ${p.legalName}${p.legalType==='PJ'?' — CNPJ '+p.cnpj:''}.`;
- const address=addressFields.map(k=>p.address[k]).filter(Boolean).join(', ');
- const documents={privacy:`Privacidade\n${identity}\nEndereço: ${address}. Contato: ${p.email}; WhatsApp: ${p.whatsapp}.\nO quiz utiliza uma sessão técnica para funcionar. Métricas de navegação e marketing devem respeitar as preferências do visitante. O checkout externo recebe os parâmetros de campanha ao abrir a oferta. Para solicitar acesso, correção ou exclusão dos seus dados, use os contatos acima.`,terms:`Termos de uso\n${identity}\n${inputs.publicPresentation.title}\n${inputs.publicPresentation.description}\n${inputs.product?.description||''}\n${inputs.offers.map(o=>o.title+': '+o.checkoutUrl).join('\n')}\nAs condições de pagamento e entrega devem ser consultadas na oferta e no checkout. ${c.educationalNotice.enabled?c.educationalNotice.text:''}`,refund:`Reembolso\n${identity}\nNas contratações a distância aplicáveis, o consumidor pode exercer o direito de arrependimento em até 7 dias, contados da assinatura ou do recebimento do produto ou serviço, conforme o art. 49 do CDC, com restituição dos valores pagos.\n${c.refund.requestInstructions}\nContato: ${p.email}; WhatsApp: ${p.whatsapp}.`};
- const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(canonical({inputs,documents})));
- const documentHash=Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('');
- return {templateVersion:inputs.templateVersion,documentHash,...documents};
-}
+export function legalInputs(state,funnel){return {templateVersion:TEMPLATE_VERSION,advertiserProfile:resolveAdvertiserProfile(state.advertiserProfile,funnel.advertiserOverride),publicPresentation:{title:text(funnel.publicPresentation?.title),description:text(funnel.publicPresentation?.description)},compliance:(()=>{const c=normalizeCompliance(funnel.compliance);delete c.legalReview;return c;})(),product:(()=>{const p=state.products?.find(p=>p.id===funnel.productId);return p?{name:text(p.name),description:text(p.description)}:null;})(),offers:(funnel.graph?.nodes||[]).filter(n=>n.kind==='offer').map(n=>({id:n.id,title:text(n.title),checkoutUrl:text(n.checkoutUrl),cta:text(n.cta)})),pixel:{enabled:!!funnel.pixelEnabled,id:text(funnel.pixelId)}};}
+export async function buildPublicationDocuments(state,funnel){return generateLegalDocuments(legalInputs(state,funnel));}
 function validEmail(value){const [local,domain,...extra]=value.split('@');return value.length<=254&&!!local&&local.length<=64&&!extra.length&&!local.startsWith('.')&&!local.endsWith('.')&&!local.includes('..')&&/^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+$/i.test(local)&&!!domain&&/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i.test(domain);}
 export function validatePublication({state,funnel,media=[],documents}){
  const effectiveProfile=resolveAdvertiserProfile(state?.advertiserProfile,funnel?.advertiserOverride),p=effectiveProfile,issues=[],warnings=[];
