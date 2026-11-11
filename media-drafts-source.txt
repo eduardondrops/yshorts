@@ -8,7 +8,12 @@ export function hideExamples(state,ids){
  return selected.length;
 }
 export function restoreExamples(state){const ids=new Set(builtinMedia.map(m=>m.id));state.hiddenDemoIds=[];state.pendingMedia=(state.pendingMedia||[]).filter(m=>!ids.has(m.id));state.media=[...structuredClone(builtinMedia),...state.media.filter(m=>!ids.has(m.id))];}
-export function restoreRemovedMedia(state){const hidden=new Set(state.hiddenMediaIds||[]);state.hiddenMediaIds=[];state.pendingMedia=(state.pendingMedia||[]).filter(m=>!hidden.has(m.id));state.media=state.media.filter(m=>!m.pending||!hidden.has(m.id));}
+export function restoreRemovedMedia(state,ids=state.hiddenMediaIds||[]){
+ const restored=new Set(ids.filter(id=>state.hiddenMediaIds?.includes(id)));
+ state.hiddenMediaIds=(state.hiddenMediaIds||[]).filter(id=>!restored.has(id));
+ state.pendingMedia=(state.pendingMedia||[]).filter(m=>!restored.has(m.id));
+ state.media=state.media.filter(m=>!m.pending||!restored.has(m.id));
+}
 export function resolvePendingMedia(state,id,asset){
  let stages=0;const old='/media/'+id,newSource=asset.src;
  for(const f of state.funnels)for(const n of f.graph.nodes){if(n.mediaId===id){n.mediaId=asset.id;stages++;}for(const c of n.choices||[])if(c.visual?.src===old)c.visual.src=newSource;for(const image of n.scene?.images||[])if(image.src===old)image.src=newSource;if(n.scene?.cta?.src===old)n.scene.cta.src=newSource;}

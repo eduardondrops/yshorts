@@ -73,7 +73,7 @@ function readyLibraryVideos(){return state.media.filter(m=>!m.pending&&m.kind!==
 function resetMediaSelection(){mediaSelectionMode=false;mediaSelectionIds.clear();}
 function renderMediaLibrary(root){
  const workspace=currentAccount?.workspaceId||'local';if(mediaSelectionWorkspace!==workspace){resetMediaSelection();mediaSelectionWorkspace=workspace;}const available=new Set(readyLibraryVideos().map(m=>m.id));for(const id of mediaSelectionIds)if(!available.has(id))mediaSelectionIds.delete(id);
- root.innerHTML=`<div class="notice">${icon('video')}Envie os vídeos aos poucos. Os itens pendentes reservam apenas o lugar no roteiro e não ocupam espaço no R2.</div><div class="media-library-tools ${mediaSelectionMode?'is-selecting':''}">${btn('select-library-videos',mediaSelectionMode?'Cancelar seleção':'Selecionar vídeos','','check',`aria-pressed="${mediaSelectionMode}" ${!available.size&&!mediaSelectionMode?'disabled':''}`)}${mediaSelectionMode?btn('select-all-library-videos','Selecionar todos','','grid')+'<span id="media-selection-count" role="status" aria-live="polite"></span>'+btn('remove-selected-library-videos','Remover selecionados','danger','trash','disabled'): (state.media.some(m=>m.demo)?btn('remove-examples','Remover exemplos','','trash'):'')+(state.hiddenDemoIds?.length?btn('restore-examples','Restaurar exemplos','','undo'):'')+(state.hiddenMediaIds?.length?btn('restore-removed-media','Restaurar vídeos removidos','','undo'):'')}</div><div class="cards ${mediaSelectionMode?'media-selection-grid':''}">${state.media.filter(m=>m.kind!=='image').map(m=>`<article class="media-card ${m.pending?'media-pending':''}" data-media-id="${esc(m.id)}"><div class="media-cover"><img data-video-cover="${esc(m.id)}" src="${esc(videoCoverSource(m,videoPlaceholder))}" alt="Capa de ${esc(m.name)}">${mediaSelectionMode?`<label class="media-select-check" title="${m.pending?'Este vídeo ainda não foi enviado':'Selecionar este vídeo'}"><input type="checkbox" data-media-select="${esc(m.id)}" aria-label="Selecionar vídeo ${esc(m.name)}" ${m.pending?'disabled':''}></label>`:!m.pending?ib('remove-example','trash','Remover vídeo '+m.name,`data-id="${esc(m.id)}"`):''}<span class="duration">${m.pending?'PENDENTE':formatDuration(m.duration)}</span></div><div class="card-body"><h3>${esc(m.name)}</h3><small>${m.pending?'Ainda não enviado':m.demo?'Trecho ilustrativo · Mixkit':m.external?'Vídeo por link':'Vídeo enviado · Cloudflare R2'}</small><div class="card-meta">${m.pending?btn('upload-pending-media','Enviar vídeo','small','upload',`data-id="${esc(m.id)}"`):btn('preview-media','Reproduzir','small','play',`data-id="${esc(m.id)}"`)}${badge(m.pending?'Pendente':m.demo?'Demo':'Seu arquivo',m.pending?'amber':m.demo?'':'blue')}</div></div></article>`).join('')}</div>`;
+ root.innerHTML=`<div class="notice">${icon('video')}Envie os vídeos aos poucos. Os itens pendentes reservam apenas o lugar no roteiro e não ocupam espaço no R2.</div><div class="media-library-tools ${mediaSelectionMode?'is-selecting':''}">${btn('select-library-videos',mediaSelectionMode?'Cancelar seleção':'Selecionar vídeos','','check',`aria-pressed="${mediaSelectionMode}" ${!available.size&&!mediaSelectionMode?'disabled':''}`)}${mediaSelectionMode?btn('select-all-library-videos','Selecionar todos','','grid')+'<span id="media-selection-count" role="status" aria-live="polite"></span>'+btn('remove-selected-library-videos','Remover selecionados','danger','trash','disabled'): (state.media.some(m=>m.demo)?btn('remove-examples','Remover exemplos','','trash'):'')+(state.hiddenDemoIds?.length?btn('restore-examples','Restaurar exemplos','','undo'):'')+(state.hiddenMediaIds?.length?btn('video-trash','Lixeira de vídeos','','undo'):'')}</div><div class="cards ${mediaSelectionMode?'media-selection-grid':''}">${state.media.filter(m=>m.kind!=='image').map(m=>`<article class="media-card ${m.pending?'media-pending':''}" data-media-id="${esc(m.id)}"><div class="media-cover"><img data-video-cover="${esc(m.id)}" src="${esc(videoCoverSource(m,videoPlaceholder))}" alt="Capa de ${esc(m.name)}">${mediaSelectionMode?`<label class="media-select-check" title="${m.pending?'Este vídeo ainda não foi enviado':'Selecionar este vídeo'}"><input type="checkbox" data-media-select="${esc(m.id)}" aria-label="Selecionar vídeo ${esc(m.name)}" ${m.pending?'disabled':''}></label>`:!m.pending?ib('remove-example','trash','Remover vídeo '+m.name,`data-id="${esc(m.id)}"`):''}<span class="duration">${m.pending?'PENDENTE':formatDuration(m.duration)}</span></div><div class="card-body"><h3>${esc(m.name)}</h3><small>${m.pending?'Ainda não enviado':m.demo?'Trecho ilustrativo · Mixkit':m.external?'Vídeo por link':'Vídeo enviado · Cloudflare R2'}</small><div class="card-meta">${m.pending?btn('upload-pending-media','Enviar vídeo','small','upload',`data-id="${esc(m.id)}"`):btn('preview-media','Reproduzir','small','play',`data-id="${esc(m.id)}"`)}${badge(m.pending?'Pendente':m.demo?'Demo':'Seu arquivo',m.pending?'amber':m.demo?'':'blue')}</div></div></article>`).join('')}</div>`;
  updateMediaSelection();
 }
 function updateMediaSelection(){
@@ -469,10 +469,52 @@ const shellBeforeAccountLabel=shell;shell=function(){shellBeforeAccountLabel();c
 const editorBeforePending=renderEditor;renderEditor=function(){editorBeforePending();const count=funnel().graph.nodes.filter(n=>!mediaFor(n.mediaId)||mediaFor(n.mediaId).pending).length;if(count)document.querySelector('.editor').insertAdjacentHTML('beforebegin','<div class="draft-pending-notice" role="status">'+icon('info')+'<span><strong>'+count+' etapa(s) com vídeo pendente.</strong> Seu rascunho está salvo. Use Trocar vídeo na etapa ou Enviar vídeo na biblioteca para completar aos poucos.</span></div>');};
 const inspectorBeforePending=renderInspector;renderInspector=function(show){inspectorBeforePending(show);const n=node();if(!n)return;const picker=$('#inspector .media-picker');if(!mediaFor(n.mediaId)||mediaFor(n.mediaId).pending)picker?.insertAdjacentHTML('afterend',btn('upload-video','Enviar vídeo desta etapa','small','upload'));refreshDiagnostics();};
 function confirmRemoveVideos(requested){
- const videos=state.media.filter(m=>!m.pending&&requested.includes(m.id));if(!videos.length)return;const ids=videos.map(m=>m.id);modal('Remover vídeos da biblioteca',`<p>Remover <strong>${videos.length} vídeo(s)</strong> selecionado(s) da sua biblioteca?</p><ul class="media-removal-list">${videos.slice(0,10).map(m=>'<li>'+esc(m.name)+'</li>').join('')}${videos.length>10?'<li>E mais '+(videos.length-10)+' vídeo(s).</li>':''}</ul><p>As etapas que usam esses vídeos ficarão com vídeo pendente no rascunho. Você poderá restaurá-los depois. Versões já publicadas continuam disponíveis.</p><div class="modal-actions">${btn('close-modal','Cancelar')}${btn('confirm-remove-examples','Remover selecionados','danger','trash',`data-ids="${ids.join(',')}" data-workspace="${esc(currentAccount?.workspaceId||'local')}"`)}</div>`,'media-removal-modal');
+ const videos=state.media.filter(m=>!m.pending&&requested.includes(m.id));if(!videos.length)return;const ids=videos.map(m=>m.id);
+ const storageNote=videos.some(m=>m.cloud)?'<p>Os arquivos enviados ficam na lixeira por 7 dias e podem ser restaurados nesse período. Depois do prazo, a limpeza apaga os arquivos assim que eles deixam de ser usados por publicações ou sessões ativas.</p>':'';
+ modal('Remover vídeos da biblioteca',`<p>Remover <strong>${videos.length} vídeo(s)</strong> selecionado(s) da sua biblioteca?</p><ul class="media-removal-list">${videos.slice(0,10).map(m=>'<li>'+esc(m.name)+'</li>').join('')}${videos.length>10?'<li>E mais '+(videos.length-10)+' vídeo(s).</li>':''}</ul><p>As etapas que usam esses vídeos ficarão com vídeo pendente no rascunho.</p>${storageNote}<div class="modal-actions">${btn('close-modal','Cancelar')}${btn('confirm-remove-examples','Remover selecionados','danger','trash',`data-ids="${ids.join(',')}" data-workspace="${esc(currentAccount?.workspaceId||'local')}"`)}</div>`,'media-removal-modal');
 }
 function confirmRemoveExamples(id){confirmRemoveVideos(id?[id]:state.media.filter(m=>m.demo).map(m=>m.id));}
-document.addEventListener('click',async event=>{const button=event.target.closest('[data-action]');if(!button)return;const a=button.dataset.action;if(a==='upload-pending-media')uploadVideo(button.dataset.id);if(a==='remove-example')confirmRemoveExamples(button.dataset.id);if(a==='remove-examples')confirmRemoveExamples();if(a==='confirm-remove-examples'||a==='restore-examples'||a==='restore-removed-media'){button.disabled=true;try{if(a==='confirm-remove-examples'&&button.dataset.workspace!==(currentAccount?.workspaceId||'local'))throw Error('Seu espaço mudou. Selecione os vídeos novamente.');if(saving)await saving;clearTimeout(saveTimer);saveTimer=null;if(a==='restore-examples')restoreExamples(state);else if(a==='restore-removed-media')restoreRemovedMedia(state);else hideExamples(state,button.dataset.ids.split(','));await persist();if(saveError)throw saveError;resetMediaSelection();closeModal();if(a==='restore-removed-media')await bootCloud();else shell();toast(a==='confirm-remove-examples'?'Vídeos removidos da sua biblioteca.':'Vídeos restaurados.');}catch(e){toast(e.message);button.disabled=false;}}});
+async function openVideoTrash(){
+ const dialog=modal('Lixeira de vídeos','<p>Os vídeos enviados podem ser restaurados por 7 dias após a remoção.</p><p role="status" data-video-trash-status>Carregando lixeira…</p><div class="funnel-trash-list" data-video-trash-items></div>','video-trash-modal');
+ try{
+  const {items}=await api('/api/admin/media/trash');if(!dialog.isConnected)return;
+  dialog.querySelector('[data-video-trash-status]').textContent=items.length?'':'A lixeira está vazia.';
+  const date=new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'short'});
+  dialog.querySelector('[data-video-trash-items]').innerHTML=items.map(video=>{
+   const expires=video.delete_after*1000;
+   const status=!expires?'Removido do catálogo':expires>Date.now()?'Restaurar até '+date.format(expires):'Aguardando limpeza do armazenamento';
+   return `<div class="funnel-trash-row"><div><strong>${esc(video.name)}</strong><small>${esc(status)}</small></div>${btn('restore-removed-media','Restaurar','small','undo',`data-id="${esc(video.id)}"`)}</div>`;
+  }).join('');
+ }catch(error){if(dialog.isConnected)dialog.querySelector('[data-video-trash-status]').textContent=error.message;}
+}
+async function removeOrRestoreVideos(button){
+ const action=button.dataset.action,removing=action==='confirm-remove-examples';
+ if(button.disabled)return;
+ button.disabled=true;
+ try{
+  if(removing&&button.dataset.workspace!==(currentAccount?.workspaceId||'local'))throw Error('Seu espaço mudou. Selecione os vídeos novamente.');
+  if(saving)await saving;
+  clearTimeout(saveTimer);saveTimer=null;
+  const ids=removing?button.dataset.ids.split(','):[];
+  if(removing)hideExamples(state,ids);
+  else if(action==='restore-examples')restoreExamples(state);
+  else restoreRemovedMedia(state,[button.dataset.id]);
+  await persist();if(saveError)throw saveError;
+  resetMediaSelection();closeModal();
+  if(action==='restore-removed-media')await bootCloud();else shell();
+  toast(removing?'Vídeos removidos da biblioteca.':'Vídeos restaurados.');
+ }catch(error){toast(error.message);button.disabled=false;}
+}
+document.addEventListener('click',event=>{
+ const button=event.target.closest('[data-action]');if(!button)return;
+ switch(button.dataset.action){
+  case 'upload-pending-media':uploadVideo(button.dataset.id);break;
+  case 'remove-example':confirmRemoveExamples(button.dataset.id);break;
+  case 'remove-examples':confirmRemoveExamples();break;
+  case 'video-trash':void openVideoTrash();break;
+  case 'confirm-remove-examples':case 'restore-examples':case 'restore-removed-media':void removeOrRestoreVideos(button);
+ }
+});
 
 const videoBatchUploader=createVideoBatchUploader({escape:esc,modal,closeModal,toast,ready:()=>storageReady,
  context:()=>{const f=funnel(),ids=new Set(f?.graph.nodes.map(n=>n.mediaId)||[]);return {workspaceId:currentAccount?.workspaceId,funnelId:f?.id,funnelName:f?.name,pending:(state.pendingMedia||[]).filter(m=>m.kind==='video'&&ids.has(m.id))};},
