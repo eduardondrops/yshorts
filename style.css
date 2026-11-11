@@ -358,6 +358,32 @@
 /* Shell público: rolagem natural, identidade fora da área de decisões. */
 .public-page{margin:0;background:#f7f9fc;color:#172033;overflow:auto}
 .public-shell{width:min(100%,960px);margin:auto;padding:16px max(16px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));overflow-wrap:anywhere}
-.public-header{display:flex;align-items:center;gap:12px;margin-bottom:16px;font-weight:700}.public-header img{object-fit:contain;flex:none}.public-shell h1{font-size:clamp(22px,5vw,32px);margin:12px 0}.public-description,.public-educational{line-height:1.6;margin:12px 0}.public-educational{padding:12px;border:1px solid #d9e2ee;border-radius:8px}.public-footer{position:static;margin-top:24px;padding-top:18px;border-top:1px solid #d9e2ee;font-size:14px;line-height:1.7}.public-footer nav{display:flex;flex-wrap:wrap;gap:16px;margin:12px 0}.public-footer button{padding:10px;border:1px solid #bdcbe0;border-radius:6px;background:white;color:#172033}.public-shell .live-view.public-shell,.public-shell .live-view,.public-shell .quiz-live-view{height:auto;min-height:0;padding:0;overflow:visible;background:transparent}.public-shell .live-player-layout,.public-shell .quiz-player-layout{height:auto;min-height:0;max-width:100%;margin:0}.public-shell .quiz-live-view .preview-stage{height:auto;padding:0;display:flex;justify-content:center}.public-shell .quiz-live-view .phone.quiz-player{width:min(100%,calc(min(90dvh,720px) * 9 / 16));height:auto;aspect-ratio:9/16;max-height:90dvh;margin:0}.public-legal{max-width:780px;line-height:1.8}.public-legal p{margin:24px 0}
+.public-legal{max-width:780px;line-height:1.8}.public-legal p{margin:24px 0}
+.visually-hidden{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important}
+/* The public player keeps its own decision dock; branding and links use separate rows. */
+.public-page:has(.public-funnel){background:#101318;color:#fff;overflow:hidden}
+.public-funnel{height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr) auto;background:#101318;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.public-brand{display:flex;align-items:center;justify-content:center;gap:7px;padding:5px 12px;font-size:12px;line-height:1.2;color:#ffffffb3}
+.public-brand img{display:block;object-fit:contain;border-radius:50%;flex:none}
+.public-video{min-height:0;min-width:0;container-type:size}
+.public-video #public-player,.public-funnel .quiz-live-view.live-view,.public-funnel .quiz-live-view .quiz-player-layout,.public-funnel .quiz-live-view .preview-stage{height:100%;min-height:0;width:100%;max-width:none;padding:0;margin:0;border:0;border-radius:0;background:#101318;box-shadow:none;overflow:hidden}
+.public-funnel .quiz-live-view .phone.quiz-player{width:min(100cqw,calc(100cqh * 9 / 16));height:min(100cqh,calc(100cqw * 16 / 9));max-width:none;max-height:none;aspect-ratio:9/16;margin:0;border:0;border-radius:0;box-shadow:none}
+.public-links{text-align:center;padding:5px 4px 6px;color:#ffffffa6;font-size:11px;line-height:1.5}
+.public-links nav{white-space:nowrap}
+.public-links a{color:inherit;text-decoration:none}
+.public-links a:hover{text-decoration:underline}
+.public-links a:focus-visible,.public-brand a:focus-visible{outline:2px solid white;outline-offset:2px}
+.public-meta-note{margin:2px 0 0;font-size:10px;line-height:1.3;color:#ffffff70}
 
-.cookie-banner{position:relative;z-index:20;background:#fff;color:#172033;border:1px solid #b5c1d3;border-radius:12px;padding:20px;margin:16px auto;max-width:760px;box-sizing:border-box}.cookie-banner h2{font-size:20px}.cookie-banner p{line-height:1.5}.cookie-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}.cookie-actions button{flex:1;padding:12px;border:1px solid #475569;background:#f1f5f9;color:#172033;border-radius:8px;font-weight:600;cursor:pointer}.cookie-options label{display:block;margin:12px 0}.cookie-banner a{color:#1d4ed8;text-decoration:underline}
+
+.cookie-banner{position:fixed;z-index:20;left:50%;bottom:max(10px,env(safe-area-inset-bottom));transform:translateX(-50%);width:calc(100% - 24px - env(safe-area-inset-left) - env(safe-area-inset-right));max-width:420px;max-height:30dvh;overflow:auto;overscroll-behavior:contain;background:#171d27ed;backdrop-filter:blur(16px);color:#f5f7fa;border:1px solid #ffffff29;border-radius:16px;padding:12px;margin:0;box-sizing:border-box;font-size:12px;line-height:1.4}
+.cookie-banner h2{font-size:13px;line-height:1.3;margin:0 0 5px}
+.cookie-banner p{font-size:12px;line-height:1.4;margin:5px 0}
+.cookie-banner [role="status"]:empty{display:none}
+.cookie-banner a{color:#dce7fa;text-decoration:underline}
+.cookie-actions{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
+.cookie-actions button{padding:8px;border:1px solid #ffffff6b;background:#ffffff12;color:#fff;border-radius:8px;font-size:12px;font-weight:600;cursor:pointer}
+.cookie-actions [data-choice="customize"]{grid-column:1/-1;padding:3px;border:0;background:transparent;font-weight:400;text-decoration:underline}
+.cookie-options label{display:flex;align-items:center;gap:6px;margin:6px 0}
+.cookie-options[hidden]{display:none}
+.cookie-banner button:focus-visible,.cookie-banner a:focus-visible{outline:2px solid white;outline-offset:2px}
