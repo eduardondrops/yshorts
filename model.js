@@ -1,3 +1,5 @@
+import {emptyAdvertiserProfile,normalizeComplianceState} from './compliance.js';
+export {normalizeComplianceState as normalizeState};
 import {validateCheckoutOffers} from './checkout.js';
 import {validateVisualNode,renderVariableText} from './visuals.js';
 export const STORAGE_KEY = 'ramo.pilot.v1';
@@ -46,7 +48,7 @@ export function initialState() {
   {id:'path-b',title:'Direto ao ponto',kind:'question',mediaId:'demo-b',x:430,y:460,choices:[{id:'choice-d',label:'Quero continuar',target:'offer'}]},
   {id:'offer',title:'Seu próximo passo',kind:'offer',mediaId:'demo-offer',x:790,y:260,choices:[],cta:'Conhecer a oferta',checkoutUrl:''},
  ]};
- return {schemaVersion:1,currentId:'funnel-demo',products:[{id:'product-demo',name:'Produto demonstrativo',description:'Um espaço para sua futura oferta. Nenhum nicho definido.'}],funnels:[{id:'funnel-demo',productId:'product-demo',name:'Uma conversa, dois caminhos',description:'Seu primeiro funil interativo',revision:1,graph,published:null}],media:clone(builtinMedia),domains:[{id:'domain-demo',hostname:'sua-oferta.example',path:'/',funnelId:'funnel-demo',simulated:true}],events:[]};
+ return normalizeComplianceState({advertiserProfile:emptyAdvertiserProfile(),schemaVersion:1,currentId:'funnel-demo',products:[{id:'product-demo',name:'Produto demonstrativo',description:'Um espaço para sua futura oferta. Nenhum nicho definido.'}],funnels:[{id:'funnel-demo',productId:'product-demo',name:'Uma conversa, dois caminhos',description:'Seu primeiro funil interativo',revision:1,graph,published:null}],media:clone(builtinMedia),domains:[{id:'domain-demo',hostname:'sua-oferta.example',path:'/',funnelId:'funnel-demo',simulated:true}],events:[]});
 }
 export function validateGraph(graph, media) {
  const issues=[]; const ids=new Set(graph.nodes.map(n=>n.id)); const assets=new Set(media.filter(m=>!m.pending&&m.kind!=='image').map(m=>m.id));

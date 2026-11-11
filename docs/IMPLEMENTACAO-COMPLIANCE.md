@@ -26,3 +26,34 @@ Pendências e limites:
 - Snapshots já publicados não são modificados; a nova validação vale nas próximas publicações.
 - Dados reais da empresa continuam pendentes e não foram preenchidos. Perfil, detecção de placeholders, documentos e consentimento pertencem às próximas fases.
 - A validação de checkout é sintática e de resolução; não verifica disponibilidade nem conteúdo do provedor externo.
+
+## Fase 2 — Perfil do anunciante, overrides e checklist de publicação
+
+Implementada localmente em 11/11/2026, na branch `feat/compliance-anuncios`.
+
+Arquivos criados: `compliance.js`, sua cópia gerada `compliance-source.txt` e `tests/compliance.test.mjs`. Alterados `accounts.js`, `model.js`/`model-source.txt`, `worker.js`, `app-source.txt`, `style.css`, `scripts/sync-sources.mjs` e este documento.
+
+- Perfil vazio nos estados de `main` e `account_workspaces`, persistido nos JSON existentes, sem migration. `normalizeState` exportado pelo model normaliza os campos novos em rascunhos antigos; leituras e gravações do Worker também normalizam. O PUT aceita preenchimento incompleto e rejeita tipos/estruturas inválidos. Nenhum contato de login vira contato público automaticamente.
+- `resolveAdvertiserProfile` usa uma lista explícita de dados públicos e resolve também endereço parcialmente. Campo ausente, vazio ou só com espaços herda o valor do workspace. Overrides não sobrescrevem dados administrativos. Os novos campos do funil têm defaults compatíveis com rascunhos antigos.
+- Módulo compartilhado puro para regras de identidade, CNPJ numérico (formato e verificadores), WhatsApp brasileiro com país 55 convertido em link `https://wa.me/`, placeholders, endereço, apresentação, checkout, Pixel e colisões de rotas legais de domínio. Não há consulta remota a cadastro, imagem ou checkout. A propriedade da mídia da logo é garantida pela biblioteca filtrada por workspace no servidor; logo externa exige URL HTTPS sem credenciais e é declarada própria pelo administrador.
+- `validatePublication` recebe documentos e retorna `{ready, issues, warnings, effectiveProfile}`. O Worker adiciona as validações existentes de grafo ao resultado, sem duplicar checkout. Ausência de documentos/hash, placeholders e revisão desatualizada bloqueiam. Avisos sobre conteúdo educativo de saúde/bebês/pets, não afiliação opcional e revisão editorial não bloqueiam.
+- Para permitir a revisão nesta fase, `buildPublicationDocuments` produz uma **prévia textual preparatória**, versionada como `fase2-1`, de privacidade, termos e reembolso; calcula SHA-256 sobre os textos e insumos públicos em ordem estável. A revisão registra `{documentHash, reviewedAt}`. Identidade, apresentação, oferta, produto, Pixel e políticas entram no hash; metadados administrativos e o registro da revisão não entram. O servidor sempre recalcula o conjunto, sem confiar em documentos enviados no POST de publicação. Essa prévia não substitui os templates completos da próxima fase.
+- `POST /api/admin/compliance/check` usa autenticação, proteção de origem e revisão do workspace, sem publicar nem escrever em workspace existente. `publish()` retorna 422 com pendências estruturadas antes de qualquer escrita; snapshots válidos incluem `complianceVersion`, perfil público resolvido, logo, apresentação e compliance. A logo local é tornada pública no mesmo lote da publicação com condição de workspace. Snapshots anteriores permanecem intactos.
+- Painel: entrada “Identidade e políticas” no workspace, mostrando os campos herdados por cada funil; aba por funil com herança explícita, apresentação pública, aviso educativo e instruções de reembolso (7 dias). Permite escolher logo da biblioteca por sugestões, URL HTTPS ou envio pelo upload já existente. Checklist aparece no editor e pode ser conferido no servidor, com ações de correção por etapa, identidade, apresentação, políticas, documentos, Pixel e domínios. Prévia de documentos escapa todo conteúdo; revisão é vinculada ao hash exibido. Salvar avisa que o público só muda ao republicar.
+- `scripts/sync-sources.mjs` passou a gerar/verificar também compliance. Os pares de model e importação continuam sincronizados. Worker importa o novo módulo servidor e serve sua mesma fonte em `/compliance.js`.
+
+Validação local final:
+
+- `node --test`: **2 arquivos passaram, 0 falharam** (relatório agregado deste ambiente).
+- `node --test --test-isolation=none tests/checkout.test.mjs tests/compliance.test.mjs`: **53 testes passaram, 0 falharam**.
+- `node scripts/check.mjs`: `node --check` em todos os `.js`/`.mjs` e igualdade de todas as fontes passaram.
+- `node --input-type=module --check < app-source.txt` e `git diff --check`: passaram.
+- Casos incluem herança/override parcial, compatibilidade antiga, PJ/PF, CNPJ, placeholders de contato, endereço, logo indisponível, Pixel, checkout, conflitos legais em ambos os sentidos, revisão/hash, publicação direta 422 sem escritas, publicação válida com perfil público/logo, check autenticado, concorrência, GET normalizado e PUT nos dois tipos de workspace sem alterar publicação anterior.
+
+Pendências e limites da fase:
+
+- Dados reais de razão social/nome, CNPJ, contatos e endereço continuam pendentes. Nenhum dado sintético dos testes foi usado para preencher o produto.
+- Templates legais completos, HTML/rotas públicas, conjunto documental imutável no D1 e consentimento pertencem às próximas fases. Ao trocar `templateVersion` ou os textos, a revisão desta prévia será invalidada automaticamente. O checklist desta fase verifica geração/revisão; ainda não comprova disponibilidade HTTP das páginas legais.
+- A identificação PF cobre nome completo conforme o contrato desta fase; eventual documento identificador adicional requer definição na fase documental. Validação de CNPJ não comprova titularidade nem situação cadastral; URL externa não comprova propriedade ou disponibilidade da imagem.
+- Não houve teste visual/manual em navegador ou mobile neste ambiente. O fluxo do player, suas proporções, reprodução e repasse de UTMs não foram alterados.
+- Schema de produção consultado apenas como arquivo local. Sem comandos de rede, deploy, chamadas Cloudflare, alterações em produção, push ou commit. A pasta `assets/` já estava não rastreada no início e não foi alterada nesta fase.

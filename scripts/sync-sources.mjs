@@ -1,5 +1,5 @@
 import {readFile,writeFile} from 'node:fs/promises';
-export const sourcePairs=['model','funnel-import','checkout'];
+export const sourcePairs=['model','funnel-import','checkout','compliance'];
 export async function syncSources({check=false}={}){
  for(const name of sourcePairs){
   const source=await readFile(new URL(`../${name}.js`,import.meta.url),'utf8');

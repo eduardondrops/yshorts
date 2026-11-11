@@ -350,3 +350,7 @@
  color:#843b36;
  font-size:12px;
 }
+.compliance-checklist{margin:0 24px 16px;padding:12px 16px;border:1px solid #dbe2ea;border-radius:12px;background:#fff;max-height:45vh;overflow:auto}
+.compliance-checklist summary{cursor:pointer;font-weight:600}
+.identity-field{border-bottom:1px solid #e2e8f0;padding:10px 0}
+.legal-preview{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;padding:16px;background:#f2f6fc;border-radius:8px}
