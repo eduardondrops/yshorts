@@ -16,6 +16,7 @@ export async function commitFunnelImport(env,{manifest,requestId},{workspace,med
  if(done){if(done.manifest_hash!==fingerprint)fail(409,'IMPORT_CHANGED','O arquivo mudou. Confira-o novamente antes de importar.');const current=await workspace(env);if(!current.state.funnels.some(f=>f.id===done.funnel_id))fail(410,'IMPORT_REMOVED','O funil desta importação foi removido. Inicie uma nova importação.');return {ok:true,funnelId:done.funnel_id,revision:current.revision,reused:true};}
  const library=await mediaLibrary(env),plan=planFunnelImport(manifest,library,[],false,{allowPendingMedia:true,allowDraftGraph:true});check(plan);
  const row=await workspace(env),state=structuredClone(row.state),f=plan.funnel;
+ f.published=null;f.compliance.legalReview=null;
  const base=(f.slug||'funil-importado').slice(0,70);let slug=base,index=1;while(state.funnels.some(old=>old.slug===slug)||await env.DB.prepare('SELECT funnel_id FROM publications WHERE slug=?').bind((env.account?.publicPrefix||'')+slug).first()){index++;slug=base+'-'+index;}
  f.slug=slug;if(plan.product)state.products.push(plan.product);state.funnels.push(f);state.currentId=f.id;state.events=[];
  state.pendingMedia=[...(state.pendingMedia||[]),...plan.pendingMedia];

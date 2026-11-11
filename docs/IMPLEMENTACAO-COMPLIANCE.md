@@ -119,3 +119,29 @@ Pendências e riscos:
 - Dados reais da empresa continuam pendentes e placeholders permanecem bloqueantes no checklist. Não houve preenchimento fictício no produto.
 - Não houve validação em navegador real/mobile, reprodução de vídeo real, medição de primeiro quadro ou contato com bibliotecas remotas. A suíte usa DOM e D1 simulados e SQLite local; ainda é necessária homologação visual nos dispositivos previstos.
 - Revogação em memória sem conectividade protege esta página e abas alcançadas pela sincronização; persistência da revogação depende da retentativa conseguir chegar à API. Se cookies próprios também forem bloqueados pelo navegador, métricas do servidor permanecem negadas sem recibo recuperável; a escolha não persiste após recarregar.
+
+## Fase 5 — Manifesto v2, migração local e guia de deploy
+
+Implementada localmente em 11/11/2026. Sem comandos de rede, deploy, API Cloudflare, alterações D1/R2 de produção, push ou commit.
+
+Alterados `funnel-import.js`/`funnel-import-source.txt`, `funnel-schema.json`, `importer.js`, `import-ui-source.txt` e `app-source.txt`. Criados `scripts/migrate-compliance-funnels.mjs`, `scripts/compliance-funnels.config.json`, `tests/manifest.test.mjs`, `tests/fixtures/compliance-workspace.json` e `docs/DEPLOY-COMPLIANCE.md`. Script de sincronização e loader já existiam e foram reutilizados; model/model-source permanecem iguais.
+
+- Manifesto v2 exporta `funnel.advertiserOverride`, `funnel.advertiserProfile` (cópia portátil do perfil efetivo), `publicPresentation` e políticas por listas explícitas. Logos usam `@asset` com a infraestrutura existente. Exportação recebe o perfil global e informa os dados públicos incluídos antes do download. Não exporta publicação, revisão documental, aprovação editorial, tokens ou recibos. Graph/etapas/respostas usam campos explícitos.
+- Importação aceita v1/v2, remapeia IDs e mantém o perfil portátil como override do novo funil, sem substituir identidade global do destino. Import v1 sem identidade continua herdando o workspace. Toda importação cria rascunho sem revisão documental; o checklist exige nova revisão. Modelo `/funil-modelo.json` usa dados explicitamente fictícios e checkout `PENDENTE`. Schema declara novos objetos com `additionalProperties:false`.
+- Migração lê apenas JSON local (`id`, `revision`, `state` ou `data`), exige main e IDs/slugs/ofertas esperados, imprime diff e valida com checklist existente. Padrão dry-run; `--emit-sql[=arquivo]` cria arquivo novo, sem executar SQL. UPDATE condicionado à revisão, idempotência sobre estado atualizado e preservação de nomes, slugs e publicação anterior. `--allow-pending` autoriza exclusivamente rascunhos incompletos; não marca documentos revisados nem publica. Logos aparecem como instruções comentadas, não como uploads executados.
+- Guia cobre backup, migrations, módulos completos, configuração/bindings/secrets por nome, particularidade dos imports de texto, biblioteca/R2, migração revisada, republicação individual, homologação e rollback que preserve histórico.
+
+Validação final local:
+
+- `node --test`: **5 arquivos passaram, 0 falharam**.
+- `node --test --test-isolation=none tests/*.test.mjs`: **85 testes passaram, 0 falharam**.
+- `node scripts/check.mjs`: `node --check` de todos os `.js`/`.mjs` e igualdade dos pares passaram. Sintaxe de app/import-ui também verificada; `git diff --check` passou.
+- Casos novos: v1, v2, round-trip, logo, identidade portátil em outro workspace, revisão removida, ausência de segredo administrativo, pendências bloqueantes, revisão SQL, preservação de nomes/slugs/publicação, slug divergente e migração idempotente. Fixture exclusivamente fictícia; não representa backup de produção.
+
+Pendências finais e riscos:
+
+- Razão social, CNPJ, endereço, e-mail e WhatsApp reais da empresa e identificação da plataforma; cinco checkouts e instruções reais de reembolso. Conferir identidade com checkout.
+- Cadastrar logos na biblioteca e substituir caminhos locais por referências válidas; SVG pode exigir conversão local para formato aceito. Upload R2 isolado não cria registro de mídia. O checklist continuará bloqueando os caminhos do config original.
+- Aplicar as três migrations e enviar todos os módulos apenas por operação autorizada futura; revisar documentos e republicar ambos os funis manualmente. A revisão legal permanece pendente de propósito mesmo após preencher os dados.
+- Homologação em navegador/mobile real, rede do Pixel, reprodução, UTMs, tempo até primeiro quadro, domínios e retenção continuam necessárias. Nenhum desses testes operacionais foi realizado nesta fase.
+- SQL contém dados públicos da empresa; guardar backup, plano e arquivo gerado em local restrito. Revisão concorrente produz zero linhas atualizadas; requer novo backup/plano, não remoção da condição.

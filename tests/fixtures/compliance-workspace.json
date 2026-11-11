@@ -1,0 +1,74 @@
+{
+  "id": "main",
+  "revision": 12,
+  "state": {
+    "schemaVersion": 1,
+    "products": [],
+    "domains": [],
+    "funnels": [
+      {
+        "id": "3ed825c9-4a9f-40a1-94f6-84b687edab40",
+        "slug": "primeiros-90-dias-quiz-helena",
+        "name": "Nome original 0",
+        "revision": 2,
+        "published": {
+          "version": 1
+        },
+        "graph": {
+          "startId": "4a7f83c0-9c14-4a7a-b196-7e4a967d927e",
+          "nodes": [
+            {
+              "id": "4a7f83c0-9c14-4a7a-b196-7e4a967d927e",
+              "kind": "offer",
+              "title": "Oferta",
+              "checkoutUrl": "",
+              "choices": []
+            },
+            {
+              "id": "4b5b7a0c-48f2-4b5e-ac20-1435b8616e5d",
+              "kind": "offer",
+              "title": "Oferta",
+              "checkoutUrl": "",
+              "choices": []
+            },
+            {
+              "id": "19066c73-c891-416a-af00-de9c2c2fc899",
+              "kind": "offer",
+              "title": "Oferta",
+              "checkoutUrl": "",
+              "choices": []
+            },
+            {
+              "id": "db4f6ae5-9035-4b2b-b367-53cf864b028e",
+              "kind": "offer",
+              "title": "Oferta",
+              "checkoutUrl": "",
+              "choices": []
+            }
+          ]
+        }
+      },
+      {
+        "id": "b1118591-95bd-4783-bf91-cfb2d3dc33e9",
+        "slug": "manual-cachorro-domestico-thor",
+        "name": "Nome original 1",
+        "revision": 2,
+        "published": {
+          "version": 1
+        },
+        "graph": {
+          "startId": "236ab525-eb23-4014-8b97-871b825cb6d3",
+          "nodes": [
+            {
+              "id": "236ab525-eb23-4014-8b97-871b825cb6d3",
+              "kind": "offer",
+              "title": "Oferta",
+              "checkoutUrl": "",
+              "choices": []
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
