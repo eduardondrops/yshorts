@@ -110,3 +110,6 @@ test('dados preenchidos inválidos e placeholders seguem bloqueantes',async()=>{
  for(const [field,value,code] of [['street','PENDENTE','ADDRESS_STREET'],['complement','xxx','ADDRESS_COMPLEMENT'],['state','ZZ','ADDRESS_STATE_INVALID'],['zip','123','ADDRESS_ZIP_INVALID']]){const ctx=await ready();ctx.state.advertiserProfile.address={ [field]:value };assert.ok(codes(ctx).includes(code),field);}
  const ctx=await ready();Object.assign(ctx.state.advertiserProfile,{legalType:'PF',legalName:''});assert.ok(!codes(ctx).includes('PF_FULL_NAME'));
 });
+test('publicação preserva opção do banner e desligá-lo gera apenas warning',async()=>{
+ for(const value of [undefined,true,false]){const ctx=await ready();if(value!==undefined)ctx.funnel.cookieBannerEnabled=value;const result=validatePublication(ctx);assert.equal(result.ready,true,JSON.stringify(result.issues));assert.equal(result.warnings.filter(i=>i.code==='COOKIE_BANNER_OFF'&&i.severity==='warning').length,value===false?1:0);const {env,writes}=dbMock(ctx);const response=await publish(req('/api/admin/publish',{funnelId:'funil',revision:1}),env);assert.equal(response.status,200);const snapshot=JSON.parse(writes.find(q=>q.sql.includes('INSERT INTO publications')).args[3]);assert.equal(snapshot.cookieBannerEnabled,value!==false);}
+});

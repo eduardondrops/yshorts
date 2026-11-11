@@ -78,6 +78,7 @@ export function validatePublication({state,funnel,media=[],documents}){
   if(routes.some(other=>other!==route&&other.hostname===route.hostname&&[base,...legal.map(s=>base+'/'+s)].includes((other.path||'/').replace(/\/$/,''))))add('LEGAL_ROUTE_CONFLICT','Uma rota legal conflita com um vínculo de domínio.','domains','open-domains','routes');
  }
  for(const own of routes.filter(d=>d.funnelId===funnel?.id))if(routes.some(other=>other!==own&&other.hostname===own.hostname&&legal.some(s=>own.path===(other.path||'/').replace(/\/$/,'')+'/'+s)))add('LEGAL_ROUTE_CONFLICT','Este vínculo ocupa uma rota legal de outro funil.','domains','open-domains','routes');
+ if(funnel?.cookieBannerEnabled===false)warnings.push({code:'COOKIE_BANNER_OFF',severity:'warning',scope:'funnel',path:'cookieBannerEnabled',message:'Banner de cookies desligado: Pixel e métricas opcionais ficam bloqueados até religar.',action:'open-settings'});
  const warn=(code,message)=>warnings.push({code,severity:'warning',scope:'funnel',path:'compliance',message,action:'open-policies'});
  if(/sa[uú]de|beb[eê]|pediatr|pets?\b|cachorro|c[aã]o\b|veterin/i.test(canonical({name:funnel?.name,description:funnel?.description,presentation:funnel?.publicPresentation,nodes:funnel?.graph?.nodes?.map(n=>n.title)}))&&!c.educationalNotice.enabled)warn('EDUCATIONAL_RECOMMENDED','Recomendamos um aviso educativo para conteúdo de saúde, bebês ou pets.');
  if(!c.metaNonAffiliation)warn('META_NON_AFFILIATION','A declaração de não afiliação à Meta é opcional.');

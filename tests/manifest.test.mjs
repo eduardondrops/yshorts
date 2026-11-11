@@ -27,3 +27,13 @@ test('migração local bloqueia pendências e é idempotente com revisão condic
  const second=await planMigration({...w,state:p.state},c,{allowPending:true});assert.equal(second.changed,false);
  const wrong=structuredClone(w);wrong.state.funnels[0].slug='outro';await assert.rejects(planMigration(wrong,c,{allowPending:true}),/slug/);
 });
+test('importação valida banner de cookies e exportação preserva a opção',()=>{
+ for(const value of [undefined,true,false]){const m=exampleFunnelManifest();if(value!==undefined)m.funnel.cookieBannerEnabled=value;const p=planFunnelImport(m,[],[],false,options);assert.equal(p.ok,true,JSON.stringify(p.issues));assert.equal(p.funnel.cookieBannerEnabled,value!==false);assert.equal(exportFunnelManifest(p.funnel,p.media,[]).funnel.cookieBannerEnabled,value!==false);}
+ for(const value of [null,'false',0,{},[]]){const m=exampleFunnelManifest();m.funnel.cookieBannerEnabled=value;const p=planFunnelImport(m,[],[],false,options);assert.equal(p.ok,false);assert.ok(p.issues.some(i=>i.path==='funnel.cookieBannerEnabled'));}
+});
+test('fonte pública bloqueia consentimento e mantém navegação quando banner está desligado',async()=>{
+ const source=await readFile(new URL('../app-source.txt',import.meta.url),'utf8');
+ assert.ok(source.includes("publicConsent=s.cookieBannerEnabled===false?{data:{state:'unknown'},canTrack(){return false;}}:mountConsent("));
+ assert.ok(source.includes("if(control.dataset.action==='cookie-preferences'&&publicSession?.snapshot.cookieBannerEnabled===false)return;e.preventDefault();"));
+ assert.ok(source.includes("case'cookie-preferences':{if(publicSession?.snapshot.cookieBannerEnabled===false)break;window.dispatchEvent"));
+});

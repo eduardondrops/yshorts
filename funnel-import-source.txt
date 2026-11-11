@@ -63,7 +63,7 @@ export function planFunnelImport(input,library=[],files=[],allowFiles=true,{allo
   if(scene.cta!==undefined)out.scene.cta=visual(scene.cta,path+'.scene.cta');return out;
  });
  let product=null;if(input.product!==undefined){if(!object(input.product))error('product','O produto deve ser um objeto.');else product={id:uid(),name:text(input.product.name,80,'product.name',true),description:text(input.product.description,500,'product.description'),image:imageSource(input.product.image,'product.image')};}
- const funnel={id:uid(),name:text(raw.name,160,'funnel.name',true),description:text(raw.description,500,'funnel.description'),slug:raw.slug||'',theme:theme(raw.theme,'funnel.theme'),defaultUTM:utm(raw.defaultUTM,'funnel.defaultUTM'),pixelId:raw.pixelId||'',pixelEnabled:raw.pixelEnabled??false,productId:product?.id||'',revision:1,published:null,graph:{startId:nodeMap.get(raw.graph.startId)||null,nodes}};
+ const funnel={id:uid(),name:text(raw.name,160,'funnel.name',true),description:text(raw.description,500,'funnel.description'),slug:raw.slug||'',theme:theme(raw.theme,'funnel.theme'),defaultUTM:utm(raw.defaultUTM,'funnel.defaultUTM'),pixelId:raw.pixelId||'',pixelEnabled:raw.pixelEnabled??false,cookieBannerEnabled:raw.cookieBannerEnabled===undefined?true:raw.cookieBannerEnabled,productId:product?.id||'',revision:1,published:null,graph:{startId:nodeMap.get(raw.graph.startId)||null,nodes}};
  // A identidade portátil pertence somente ao novo funil; nunca altera o workspace receptor.
  const profileKeys=['brandName','logo','legalType','legalName','cnpj','email','whatsapp','address'];
  const cleanProfile=value=>{const p=pick(value,profileKeys);if(p.address&&object(p.address))p.address=pick(p.address,['street','number','complement','district','city','state','zip']);return p;};
@@ -76,13 +76,14 @@ export function planFunnelImport(input,library=[],files=[],allowFiles=true,{allo
  }catch(e){error('funnel.compliance',e.message);}
  warnings.push('Importação cria apenas rascunho. Revise identidade, checkouts e documentos antes de publicar.');
  if(typeof funnel.slug!=='string'||funnel.slug&&!/^[a-z0-9][a-z0-9-]{0,79}$/.test(funnel.slug))error('funnel.slug','Use letras minúsculas, números e hífens no endereço.');
+ if(typeof funnel.cookieBannerEnabled!=='boolean')error('funnel.cookieBannerEnabled','Informe um booleano para o banner de cookies.');
  if(typeof funnel.pixelEnabled!=='boolean'||funnel.pixelId&&(!/^\d{5,25}$/.test(funnel.pixelId)||typeof funnel.pixelId!=='string')||funnel.pixelEnabled&&!funnel.pixelId)error('funnel.pixelId','Informe um ID numérico válido para ativar o Pixel.');
  const resolved=[...aliases.values()];if(!issues.length)for(const item of validateGraph(funnel.graph,resolved.map(m=>({...m,pending:false})))){if(allowDraftGraph&&item.code!=='VISUAL_CONFIG')warnings.push('Antes de publicar: '+item.message);else error('graph',item.message);}
  if(pendingMedia.length)warnings.unshift(pendingMedia.length+' mídia(s) pendente(s). O rascunho pode ser editado agora; envie ou escolha as mídias antes de publicar.');
  return {ok:issues.length===0,issues,warnings,funnel,product,linkedMedia:linked,pendingMedia,media:resolved,files:neededFiles,summary:{name:funnel.name,stages:nodes.length,choices:nodes.reduce((sum,n)=>sum+n.choices.length,0),product:product?.name||null,linkedMedia:linked.length,pendingMedia:pendingMedia.length,files:new Set(neededFiles.map(f=>f.name)).size,fileBytes:[...new Map(neededFiles.map(f=>[f.name,f])).values()].reduce((sum,f)=>sum+f.size,0)}};
 }
 export function exportFunnelManifest(funnel,media,products=[],advertiserProfile={}){
- const f=pick(funnel,['name','description','slug','theme','defaultUTM','pixelId','pixelEnabled','graph']),assets=[],seen=new Map();
+ const f=pick(funnel,['name','description','slug','theme','defaultUTM','pixelId','pixelEnabled','cookieBannerEnabled','graph']),assets=[],seen=new Map();
  const add=(src,kind,idHint)=>{if(seen.has(src))return seen.get(src);const id='asset-'+(assets.length+1);let source;if(src.startsWith('/media/'))source={libraryId:src.slice(7)};else source={url:src.startsWith('/assets/')?'https://yshorts.site'+src:src};assets.push({id,kind,name:idHint||id,source});seen.set(src,id);return id;};
  f.graph={startId:f.graph.startId,nodes:f.graph.nodes.map(n=>({...pick(n,['id','title','kind','mediaId','x','y','utm','theme','timing','cta','checkoutUrl','scene']),choices:(n.choices||[]).map(c=>pick(c,['id','label','target','saveAs','value','visual']))}))};
  const used=new Set(f.graph.nodes.map(n=>n.mediaId));for(const id of used){const m=media.find(m=>m.id===id);if(!m)continue;const entry={id,kind:'video',name:m.name,source:m.pending?(m.pendingSource||{pending:true}):m.external?{url:m.src}:{libraryId:m.id}};if(m.external){entry.duration=m.duration;entry.start=m.start||0;if(m.poster)entry.poster=m.poster;}assets.push(entry);}

@@ -73,3 +73,7 @@ test('fundo reutiliza poster ou frame decodificado, limita capturas e congela co
  background.stage(video(''));assert.equal(draws,3);
  background.stage(first);image.onerror();assert.equal(image.hidden,true);assert.equal(canvas.hidden,false);assert.equal(draws,4);
 });
+test('link Cookies mantém política e só abre preferências com banner ativo',async()=>{
+ const c=await setup(),r=await resolvePublicRoute('yshorts.site','/f/solar',{db:c.db});
+ for(const value of [undefined,true,false]){const html=renderPublicFunnelHTML({...c.snapshot,cookieBannerEnabled:value},r);assert.ok(html.includes('href="/f/solar/privacidade#cookies"'));assert.equal(html.includes('data-action="cookie-preferences"'),value!==false);}
+});

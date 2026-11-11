@@ -66,6 +66,9 @@
           "type": "string",
           "pattern": "^([0-9]{5,25})?$"
         },
+        "cookieBannerEnabled": {
+          "type": "boolean"
+        },
         "pixelEnabled": {
           "type": "boolean"
         },
