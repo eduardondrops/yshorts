@@ -164,3 +164,7 @@ Por decisão do dono, os funis podem ser publicados com dados do vendedor vazios
 - Logos cadastradas: Amor Gestacional `/media/c0a5df38-22d3-4e5a-b77f-134d2d298f87`, Manual do Cachorro `/media/92a6d01f-4c18-4421-a315-b4ac1a47b850`.
 - Workspace main 235 → 238; Helena publicada v2 (documentSet `7be8e441-c884-4413-8698-ecd0bf3c8a7c`), Thor v3 (`1edcab01-547c-49ec-b07d-a24300c8dc89`).
 - Dados do vendedor ainda vazios por decisão do dono (avisos SELLER_* no checklist).
+
+## Ajuste de preços e rotas da Helena (2026-11-11, ~17:03 BRT)
+
+Republicação apenas do funil `primeiros-90-dias-quiz-helena` (workspace main 243 → 244; publicação v3, documentSet `dd1e50f6-c186-484e-a4bf-c744a5eb4fe8`). Sem novo deploy do Worker. Textos e checkouts alinhados aos vídeos: guia R$ 37 (`/c/72hep1o`, com bump do Checklist do Puerpério R$ 27) e Programa Completo R$ 197 em checkout próprio (`/c/d3lghoj`) nas rotas em que a pessoa escolhe o programa. Dados do vendedor continuam vazios. Backups: `/workspace/yshorts-backup/helena-price-restore-2026-11-11T17-03-workspace-rev243.json` e `helena-price-restore-2026-11-11T17-00-publication-v2.json`. Não restaurar o workspace inteiro por cima se a revisão já tiver passado de 244 (há outro funil em edição).
