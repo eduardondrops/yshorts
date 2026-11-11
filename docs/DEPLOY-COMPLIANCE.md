@@ -156,3 +156,11 @@ Se necessário reverter dados, comparar backup com o banco atual em manutenção
 ## Decisão temporária sobre identificação do vendedor
 
 Por decisão do dono, os funis podem ser publicados com dados do vendedor vazios, sem placeholders públicos. A ausência gera warnings; valores preenchidos inválidos ou placeholders continuam bloqueando. Preencher a identificação real antes de escalar anúncios (Decreto 7.962/2013). Marca, logo, apresentação, checkout, instruções de reembolso e revisão documental continuam obrigatórios. O template legal-3-2 altera o hash e exige nova revisão.
+
+## Execução em produção (2026-11-11, ~16:45 BRT)
+
+- Backup integral do D1: `/workspace/yshorts-backup/d1-full-export-2026-11-11T16-23.sql` (box do operador); estado pré-deploy: `live-pre-deploy-2026-11-11T16-40.json`.
+- Migrations 0001–0003 aplicadas. Worker anterior: versão `aadb8960-410c-432b-b4bb-f30adc582622` (v33); novo: `9853c23c-4df6-4fae-a684-719477f7fea7` (v34).
+- Logos cadastradas: Amor Gestacional `/media/c0a5df38-22d3-4e5a-b77f-134d2d298f87`, Manual do Cachorro `/media/92a6d01f-4c18-4421-a315-b4ac1a47b850`.
+- Workspace main 235 → 238; Helena publicada v2 (documentSet `7be8e441-c884-4413-8698-ecd0bf3c8a7c`), Thor v3 (`1edcab01-547c-49ec-b07d-a24300c8dc89`).
+- Dados do vendedor ainda vazios por decisão do dono (avisos SELLER_* no checklist).
