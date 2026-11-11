@@ -152,6 +152,7 @@ function loadPlayerNode(id,autoplay,{allowRevisit=false,answer=null}={}){
  p.previousStep=autoplay&&p.node?{node:p.node,media:p.media,current:p.current,waiting:p.waiting,stagePlaying:p.stagePlaying,elapsed:p.elapsed,offerShown:p.offerShown,decision:p.decision,variables:p.variables}:null;
  p.variables=rememberAnswer(p.variables,answer);
  if(!p.mediaOnly)basicTrack('step_view',n.id);p.current=n.id;p.waiting=false;p.ready=false;p.previewSeeking=false;p.node=n;p.media=mediaFor(n.mediaId);p.transitioning=!!autoplay;p.elapsed=0;p.stagePlaying=false;p.offerShown=false;p.decision=decisionVisibility(n);p.revisiting=allowRevisit&&p.visited.has(n.id)&&n.timing?.revisit==='decision';
+ if(n.kind==='offer'||p.decision.checkout)preconnectCheckout();
  $('#video-overlay').innerHTML='';$('.quiz-loading-status').textContent=autoplay?'Preparando a próxima etapa.':'';updatePreviewSide();
  if(!p.media||p.media.pending){p.engine.cancelPending();p.transitioning=false;if(!publicMode){showChoices();$('.quiz-loading-status').textContent='Prévia sem vídeo. Envie o arquivo para concluir esta etapa.';}else showVideoError('O vídeo desta etapa está indisponível.');return;}
  if(!autoplay)showStart();p.video=p.engine.load(p.media,{autoplay,atEnd:p.revisiting})||p.engine.video;
@@ -169,7 +170,7 @@ function showChoices({completed=true}={}){
 function refreshStageDecision(force=false){
  const p=player,next=decisionVisibility(p.node,{elapsed:p.elapsed,playing:p.stagePlaying,ended:p.waiting});
  if(!force&&['choices','checkout','skip'].every(key=>next[key]===p.decision[key]))return;
- p.decision=next;
+ p.decision=next;if(next.checkout)preconnectCheckout();
  if(next.checkout&&!p.offerShown){p.offerShown=true;track('offer_shown',{nodeId:p.node.id,sessionId:p.sessionId});}
  updatePreviewSide();
 }
@@ -178,10 +179,19 @@ function isAdminPreview(){return !!player?.adminPreview&&!publicMode&&!!currentA
 function previewNavigate(id){if(!isAdminPreview()||!player.graph.nodes.some(n=>n.id===id))return;player.path=[];player.started=true;currentUTM={};loadPlayerNode(id,true);}
 function previewTogglePlay(){if(!isAdminPreview())return;if(player.waiting){previewNavigate(player.current);return;}if(player.video?.paused)playCurrent();else player.engine.pause();player.previewControls?.refresh();}
 function previewJumpDecision(){if(!isAdminPreview()||player.waiting)return;const p=player;p.started=true;p.previousStep=null;$('#video-overlay').innerHTML='';if(!p.media||p.media.pending){showChoices();return;}p.previewSeeking=true;if(!p.engine.jumpToEnd()){p.previewSeeking=false;toast('Aguarde o vídeo carregar e tente novamente.');}p.previewControls?.refresh();}
+const checkoutOrigins=new Set();
+function preconnectCheckout(){
+ if(!publicMode||!player?.live||player.mediaOnly)return;
+ const result=checkoutDestination(player.node,player.graph,currentUTM);if(!result.ok)return;
+ const origin=new URL(result.url).origin;if(checkoutOrigins.has(origin))return;checkoutOrigins.add(origin);
+ for(const rel of ['preconnect','dns-prefetch']){const link=document.createElement('link');link.rel=rel;link.href=origin;document.head.append(link);}
+}
+window.addEventListener('pageshow',()=>{if(player)player.navigatingToCheckout=false;for(const button of document.querySelectorAll('[data-action="checkout"].is-navigating')){button.classList.remove('is-navigating');button.removeAttribute('aria-busy');}});
 function checkout(){
  if(!player?.decision?.checkout||player.transitioning)return;if(player.mediaOnly){loadPlayerNode('media-only',false);return;}
  const result=checkoutDestination(player.node,player.graph,currentUTM);if(!result.ok){$('#video-overlay').innerHTML='<p class="quiz-checkout-error" role="alert">'+esc(publicMode?'Não foi possível abrir o checkout desta oferta. O endereço precisa ser configurado pelo responsável.':result.message)+'</p>';return;}
  if(!publicMode&&!player.live){const link=document.createElement('a');link.href=result.url;link.target='_blank';link.rel='noopener noreferrer';link.hidden=true;activeDialog.append(link);link.click();link.remove();return;}
+ if(player.navigatingToCheckout)return;player.navigatingToCheckout=true;for(const button of document.querySelectorAll('[data-action="checkout"]'))if(button.getClientRects().length){button.classList.add('is-navigating');button.setAttribute('aria-busy','true');}
  track('checkout_attempt',{nodeId:player.node.id,sessionId:player.sessionId});basicTrack('checkout_click',player.node.id);location.assign(result.url);
 }
 
@@ -379,7 +389,8 @@ function basicTrack(type,nodeId){try{
  let id=({funnel_view:'fv',step_view:'sv',checkout_click:'cc'})[type]+'-'+basicVisitor+(nodeId===undefined?'':'-'+nodeId);if(!/^[a-zA-Z0-9-]{1,80}$/.test(id)){let h=2166136261;for(const c of id)h=Math.imul(h^c.charCodeAt(0),16777619);id=id.slice(0,36)+'-'+(h>>>0).toString(16);}
  fetch('/api/public/events',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json','Authorization':'Bearer '+publicSession.token},body:JSON.stringify({path:location.pathname,internal,events:[{id,type,nodeId}]})}).catch(()=>{});
  }catch{}}
-async function bootPublic(){try{const session=await api('/api/public/sessions',{method:'POST',body:{path:location.pathname}});publicSession=session;basicTrack('funnel_view');const s=session.snapshot;publicConsent=s.cookieBannerEnabled===false?{data:{state:'unknown'},canTrack(){return false;}}:mountConsent({pixelId:s.pixelId,pixelEnabled:s.pixelEnabled});state={schemaVersion:1,currentId:s.id,funnels:[s],products:s.product?[{id:'public-product',...s.product}]:[],media:s.media,domains:[],events:[]};await startPlayer({graph:s.graph,live:true});$('.live-return')?.remove();const caption=$('.live-caption');if(caption)caption.textContent=s.name;}catch(e){($('#public-player')||$('#app')).innerHTML=`<main class="login-page"><section class="login-card"><h1>Esta conversa ainda não está disponível.</h1><p>${esc(e.message)}</p></section></main>`;}}
+function deferPublicLogo(){let timer;const reveal=()=>{clearTimeout(timer);document.removeEventListener('canplay',onVideo,true);document.removeEventListener('playing',onVideo,true);for(const logo of document.querySelectorAll('.public-brand img[data-src]')){logo.src=logo.dataset.src;logo.removeAttribute('data-src');}};const onVideo=event=>{if(event.target.tagName==='VIDEO')reveal();};document.addEventListener('canplay',onVideo,true);document.addEventListener('playing',onVideo,true);timer=setTimeout(reveal,2500);return reveal;}
+async function bootPublic(){const revealLogo=deferPublicLogo();try{const pending=window.__YSHORTS__?.session;delete window.__YSHORTS__.session;const session= pending?await pending.then(async r=>{const data=await r.json();if(!r.ok)throw Object.assign(new Error(data.error?.message||'Não foi possível concluir.'),{status:r.status,data});return data;}):await api('/api/public/sessions',{method:'POST',body:{path:location.pathname}});publicSession=session;basicTrack('funnel_view');const s=session.snapshot;publicConsent=s.cookieBannerEnabled===false?{data:{state:'unknown'},canTrack(){return false;}}:mountConsent({pixelId:s.pixelId,pixelEnabled:s.pixelEnabled});state={schemaVersion:1,currentId:s.id,funnels:[s],products:s.product?[{id:'public-product',...s.product}]:[],media:s.media,domains:[],events:[]};await startPlayer({graph:s.graph,live:true});$('.live-return')?.remove();const caption=$('.live-caption');if(caption)caption.textContent=s.name;}catch(e){revealLogo();($('#public-player')||$('#app')).innerHTML=`<main class="login-page"><section class="login-card"><h1>Esta conversa ainda não está disponível.</h1><p>${esc(e.message)}</p></section></main>`;}}
 async function loadMetrics(){const current=funnel(),target=$('#content-body');if(!current||!target)return;try{const r=await api('/api/admin/metrics?funnelId='+encodeURIComponent(current.id));if(!target.isConnected||page!=='metrics'||funnel()?.id!==current.id)return;const items=r.items;const totals=type=>items.filter(x=>x.type===type).reduce((a,x)=>a+x.count,0);const root=$('#content-body');if(!root)return;root.querySelector('.notice').textContent='Interações de visitantes do funil publicado, salvas no banco Cloudflare D1. Compras dependem de integração de checkout.';const stats=root.querySelectorAll('.stat strong');['session_started','choice_selected','checkout_attempt'].forEach((t,i)=>{if(stats[i])stats[i].textContent=totals(t);});root.querySelectorAll('.stat small').forEach(el=>el.textContent='Visitantes do funil publicado');const rows=root.querySelectorAll('tbody tr');funnel().graph.nodes.forEach((n,i)=>{const counts=type=>items.filter(x=>x.step_id===n.id&&x.type===type).reduce((a,x)=>a+x.count,0);if(rows[i]){rows[i].cells[1].textContent=counts('video_started');rows[i].cells[2].textContent=counts('choice_selected');}});}catch(e){toast(e.message);}}
 
 
