@@ -4,7 +4,7 @@ import {normalizeComplianceState,resolveAdvertiserProfile,normalizeCompliance,bu
 import {createStageVideoReplacement,stageVideoTarget,replaceStageVideo} from './stage-video.js';
 import {createPreviewControls} from './preview-controls.js';
 import {createProductActions} from './product-actions.js';
-import {resolveCheckout,checkoutDestination} from './checkout.js';
+import {resolveCheckout,checkoutDestination,appendCheckoutAttribution} from './checkout.js';
 import {createQuizPlayback} from './quiz-playback.js';
 import {createVideoCovers,funnelCoverMedia,videoCoverSource} from './video-covers.js';
 import {STORAGE_KEY,uid,clone,initialState,blankGraph,validateGraph,publishFunnel,duplicateGraph,removeNode,normalizeDomain,normalizePath,formatDuration,decisionVisibility,validateStageTiming,rememberAnswer,validateAnswerMemory} from './model.js';
@@ -192,7 +192,9 @@ function checkout(){
  const result=checkoutDestination(player.node,player.graph,currentUTM);if(!result.ok){$('#video-overlay').innerHTML='<p class="quiz-checkout-error" role="alert">'+esc(publicMode?'Não foi possível abrir o checkout desta oferta. O endereço precisa ser configurado pelo responsável.':result.message)+'</p>';return;}
  if(!publicMode&&!player.live){const link=document.createElement('a');link.href=result.url;link.target='_blank';link.rel='noopener noreferrer';link.hidden=true;activeDialog.append(link);link.click();link.remove();return;}
  if(player.navigatingToCheckout)return;player.navigatingToCheckout=true;for(const button of document.querySelectorAll('[data-action="checkout"]'))if(button.getClientRects().length){button.classList.add('is-navigating');button.setAttribute('aria-busy','true');}
- track('checkout_attempt',{nodeId:player.node.id,sessionId:player.sessionId});basicTrack('checkout_click',player.node.id);location.assign(result.url);
+ track('checkout_attempt',{nodeId:player.node.id,sessionId:player.sessionId});basicTrack('checkout_click',player.node.id);
+ const destination=publicMode&&player.live?appendCheckoutAttribution(result.url,{funnelId:publicSession?.snapshot.id,sessionId:publicSession?.sessionId,search:location.search}):result.url;
+ location.assign(destination);
 }
 
 

@@ -22,3 +22,19 @@ export function validateCheckoutOffers(graph){
   return result.ok?[]:[{code:result.code,severity:'error',scope:'node',nodeId:node.id,path:`graph.nodes[${index}].checkoutUrl`,message:result.message,action:'open-node'}];
  });
 }
+
+const CHECKOUT_ATTRIBUTION_FUNNEL_IDS=Object.freeze(['c4bdfe8d-ca9c-4482-8217-d3c8d296163a']);
+export function appendCheckoutAttribution(url,{funnelId,sessionId,search}={}){
+ if(!CHECKOUT_ATTRIBUTION_FUNNEL_IDS.includes(funnelId))return url;
+ const existing=new URL(url).searchParams,added=new URLSearchParams();
+ const append=(key,value,limit=150)=>{if(!existing.has(key)&&typeof value==='string'&&value)added.append(key,value.slice(0,limit));};
+ append('src','yshorts');
+ if(typeof sessionId==='string'&&/^[a-f0-9]{8}/i.test(sessionId))append('sck',sessionId.slice(0,8).toLowerCase());
+ const incoming=new URLSearchParams(search);
+ for(const key of ['utm_source','utm_medium','utm_campaign','utm_content','utm_term'])append(key,incoming.get(key));
+ append('fbclid',incoming.get('fbclid'),500);
+ if(!added.size)return url;
+ // Preserve the original query bytes; only serialize the new parameters.
+ const hashIndex=url.indexOf('#'),base=hashIndex<0?url:url.slice(0,hashIndex),hash=hashIndex<0?'':url.slice(hashIndex);
+ return base+(base.includes('?')?(base.endsWith('?')||base.endsWith('&')?'':'&'):'?')+added.toString()+hash;
+}

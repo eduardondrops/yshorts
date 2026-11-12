@@ -46,7 +46,7 @@ test('assets de texto têm ETag SHA-256 forte, revalidação 304 e HEAD sem corp
 test('checkout preserva ordem de analytics, evita toque duplo e restaura no pageshow',()=>{
  const source=app.slice(app.indexOf('function checkout(){'),app.indexOf('async function blobDb'));
  const events=[],button={getClientRects:()=>[{}],classList:{add:value=>events.push(value)},setAttribute:(name,value)=>events.push([name,value])};
- const context={player:{decision:{checkout:true},node:{id:'offer'},graph:{},live:true},publicMode:true,currentUTM:{},checkoutDestination:()=>({ok:true,url:'https://checkout.test/path?q=1'}),document:{querySelectorAll:()=>[button]},track:type=>events.push(type),basicTrack:type=>events.push(type),location:{assign:url=>events.push(url)}};
+ const context={player:{decision:{checkout:true},node:{id:'offer'},graph:{},live:true},publicMode:true,currentUTM:{},publicSession:null,appendCheckoutAttribution:url=>url,checkoutDestination:()=>({ok:true,url:'https://checkout.test/path?q=1'}),document:{querySelectorAll:()=>[button]},track:type=>events.push(type),basicTrack:type=>events.push(type),location:{assign:url=>events.push(url)}};
  vm.runInNewContext(source,context);context.checkout();context.checkout();assert.deepEqual(events.slice(-3),['checkout_attempt','checkout_click','https://checkout.test/path?q=1']);assert.equal(events.filter(e=>e==='checkout_attempt').length,1);assert.equal(context.player.navigatingToCheckout,true);assert.ok(events.includes('is-navigating'));
  assert.match(app,/pageshow'.*navigatingToCheckout=false/);assert.match(app,/button\.removeAttribute\('aria-busy'\)/);
 });
@@ -69,5 +69,18 @@ test('logo revela no primeiro vídeo ou timeout, removendo listeners e timer',()
  const context={document:{addEventListener:(name,fn,capture)=>{assert.equal(capture,true);listeners.set(name,fn);},removeEventListener:name=>listeners.delete(name),querySelectorAll:()=>logo.dataset.src?[logo]:[]},setTimeout:(fn,ms)=>{assert.equal(ms,2500);timeout=fn;return 1;},clearTimeout:id=>cleared.push(id)};
  vm.runInNewContext(source,context);const reveal=context.deferPublicLogo();if(trigger==='timeout')timeout();else if(trigger==='failure')reveal();else{listeners.get(trigger)({target:{tagName:'IMG'}});assert.equal(logo.src,undefined);listeners.get(trigger)({target:{tagName:'VIDEO'}});}
  assert.equal(logo.src,'/media/logo');assert.equal(listeners.size,0);assert.deepEqual(cleared,[1]);
+ }
+});
+
+test('checkout chama atribuição somente público/live com sessão do D1 e busca da visita',()=>{
+ const source=app.slice(app.indexOf('function checkout(){'),app.indexOf('async function blobDb'));
+ for(const publicMode of [false,true])for(const live of [false,true]){
+  const calls=[],navigations=[],events=[];
+  const context={publicMode,player:{decision:{checkout:true},node:{id:'offer'},graph:{},live,sessionId:'local-player-id'},publicSession:{sessionId:'abcdef12-d1',snapshot:{id:'c4bdfe8d-ca9c-4482-8217-d3c8d296163a'}},currentUTM:{},checkoutDestination:()=>({ok:true,url:'https://pulsefy.shop/c/qkntu03'}),appendCheckoutAttribution:(url,options)=>{calls.push({url,...options});return url+'?src=yshorts';},document:{querySelectorAll:()=>[],createElement:()=>({click(){},remove(){}})},activeDialog:{append(){}},track:(...args)=>events.push(args),basicTrack:(...args)=>events.push(args),location:{search:'?utm_source=fb&fbclid=ABC',assign:url=>navigations.push(url)}};
+  vm.runInNewContext(source,context);context.checkout();
+  assert.equal(calls.length,publicMode&&live?1:0);
+  if(publicMode&&live){assert.equal(calls[0].sessionId,'abcdef12-d1');assert.equal(calls[0].funnelId,context.publicSession.snapshot.id);assert.equal(calls[0].search,context.location.search);assert.equal(navigations[0],'https://pulsefy.shop/c/qkntu03?src=yshorts');}
+  else if(publicMode||live)assert.equal(navigations[0],'https://pulsefy.shop/c/qkntu03');
+  if(publicMode||live){assert.equal(events[1][0],'checkout_click');assert.equal(events[1][1],'offer');}
  }
 });
