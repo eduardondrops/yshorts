@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {generateLegalDocuments,publicationDocumentSet,documentSetStatement} from '../legal-pages.js';
-import {resolvePublicRoute,renderPublicFunnelHTML,renderLegalHTML,safePublicLink} from '../public-pages.js';
+import {resolvePublicRoute,renderPublicFunnelHTML,renderLegalHTML,renderPlatformPrivacy,safePublicLink} from '../public-pages.js';
 import './loader.mjs';
 const {default:worker}=await import('../worker.js');
 const inputs={advertiserProfile:{brandName:'Marca Solar',legalName:'Solar Ltda',legalType:'PJ',cnpj:'11.222.333/0001-81',email:'suporte@solar.test',whatsapp:'5511987654321',address:{street:'Rua Solar',number:'10',city:'São Paulo',state:'SP',zip:'01001-000'}},publicPresentation:{title:'Seu caminho',description:'Explore os vídeos.'},compliance:{educationalNotice:{enabled:true,text:'Conteúdo educativo. Não substitui orientação de um pediatra ou profissional de saúde.'},metaNonAffiliation:true,refund:{requestInstructions:'Solicite pelo e-mail de suporte.'}},product:{name:'Curso',description:'Curso educativo'},offers:[{title:'Curso',cta:'Comprar',checkoutUrl:'https://checkout.solar.test'}],pixel:{enabled:false,id:''}};
@@ -76,4 +76,16 @@ test('fundo reutiliza poster ou frame decodificado, limita capturas e congela co
 test('link Cookies mantém política e só abre preferências com banner ativo',async()=>{
  const c=await setup(),r=await resolvePublicRoute('yshorts.site','/f/solar',{db:c.db});
  for(const value of [undefined,true,false]){const html=renderPublicFunnelHTML({...c.snapshot,cookieBannerEnabled:value},r);assert.ok(html.includes('href="/f/solar/privacidade#cookies"'));assert.equal(html.includes('data-action="cookie-preferences"'),value!==false);}
+});
+
+test('tag de head permitida aparece uma vez somente no funil correspondente',async()=>{
+ const {snapshot}=await setup(),route={hostname:'yshorts.site',basePath:'/f/solar',document:'privacy'};
+ const tag='<script async src="https://adpulse.fluxomental.shop/api/track.js?key=NFax0XP4wIrJbtdbFu49AjNP9vO0Dbjs"></script>';
+ const allowed={...snapshot,id:'c4bdfe8d-ca9c-4482-8217-d3c8d296163a'},html=renderPublicFunnelHTML(allowed,route);
+ assert.equal(html.split(tag).length-1,1);
+ assert.ok(html.includes('<link rel="stylesheet" href="/visual-engine.css">'+tag+'</head>'));
+ for(const id of ['outro','toString','__proto__'])assert.doesNotMatch(renderPublicFunnelHTML({...snapshot,id},route),/adpulse/);
+ assert.equal(html.replace(tag,''),renderPublicFunnelHTML(snapshot,route));
+ for(const document of ['privacy','terms','refund'])assert.doesNotMatch(renderLegalHTML(allowed,{...route,document}),/adpulse/);
+ assert.doesNotMatch(renderPlatformPrivacy(),/adpulse/);
 });
