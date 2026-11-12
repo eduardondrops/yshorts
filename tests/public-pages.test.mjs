@@ -80,7 +80,7 @@ test('link Cookies mantém política e só abre preferências com banner ativo',
 
 test('tag de head permitida aparece uma vez somente no funil correspondente',async()=>{
  const {snapshot}=await setup(),route={hostname:'yshorts.site',basePath:'/f/solar',document:'privacy'};
- const tag='<script async src="https://adpulse.fluxomental.shop/api/track.js?key=NFax0XP4wIrJbtdbFu49AjNP9vO0Dbjs"></script>';
+ const tag='<script async src="https://adpulse.fluxomental.shop/api/track.js?key=FPvfTZds5vw0pnwMwXqZMu2fYNXgUeBm"></script>';
  const allowed={...snapshot,id:'c4bdfe8d-ca9c-4482-8217-d3c8d296163a'},html=renderPublicFunnelHTML(allowed,route);
  assert.equal(html.split(tag).length-1,1);
  assert.ok(html.includes('<link rel="stylesheet" href="/visual-engine.css">'+tag+'</head>'));

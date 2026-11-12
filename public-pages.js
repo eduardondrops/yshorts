@@ -1,5 +1,5 @@
 import {escapeHTML as e} from './legal-pages.js';
-export const FUNNEL_HEAD_TAGS={'c4bdfe8d-ca9c-4482-8217-d3c8d296163a':'<script async src="https://adpulse.fluxomental.shop/api/track.js?key=NFax0XP4wIrJbtdbFu49AjNP9vO0Dbjs"></script>'};
+export const FUNNEL_HEAD_TAGS={'c4bdfe8d-ca9c-4482-8217-d3c8d296163a':'<script async src="https://adpulse.fluxomental.shop/api/track.js?key=FPvfTZds5vw0pnwMwXqZMu2fYNXgUeBm"></script>'};
 export const PUBLIC_MODULES=["/account-access.js","/app.js","/checkout.js","/compliance.js","/consent.js","/funnel-actions.js","/funnel-import.js","/funnel-results.js","/import-ui.js","/legal-pages.js","/media-drafts.js","/model.js","/preview-controls.js","/product-actions.js","/quiz-playback.js","/stage-video.js","/video-batch.js","/video-covers.js","/visual-editor.js","/visuals.js"];
 const publicHints=PUBLIC_MODULES.map(path=>'<link rel="modulepreload" href="'+path+'">').join('')+'<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;450;500;550;600;650;700&family=Manrope:wght@400;500;600;650;700;750;800&display=swap"><link rel="icon" href="/favicon.svg" type="image/svg+xml">';
 const kinds={privacidade:'privacy',termos:'terms',reembolso:'refund'};
